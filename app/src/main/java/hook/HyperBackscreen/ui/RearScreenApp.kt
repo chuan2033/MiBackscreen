@@ -2,7 +2,7 @@ package hook.HyperBackscreen.ui
 
 import hook.HyperBackscreen.ui.components.AppDialog
 import hook.HyperBackscreen.ui.theme.BottomBarStyle
-import hook.HyperBackscreen.model.AutoWallpaperInterval
+import hook.HyperBackscreen.hook.subscreen.AutoWallpaperRotationPolicy
 import hook.HyperBackscreen.model.AutoWallpaperOrder
 import hook.HyperBackscreen.model.RearScreenOffTimeout
 import hook.HyperBackscreen.model.RearScreenSchedulePrefs
@@ -168,7 +168,7 @@ internal fun RearScreenApp() {
         mutableStateOf(batteryLayoutOf(batteryPercentPosition, initialPrefs))
     }
     var autoWallpaperInterval by remember {
-        mutableStateOf(AutoWallpaperInterval.fromPref(initialPrefs.autoWallpaperIntervalMinutes))
+        mutableStateOf(AutoWallpaperRotationPolicy.parseIntervalMinutes(initialPrefs.autoWallpaperIntervalMinutes))
     }
     var autoWallpaperOrder by remember {
         mutableStateOf(AutoWallpaperOrder.fromPref(initialPrefs.autoWallpaperOrder))
@@ -319,7 +319,7 @@ internal fun RearScreenApp() {
                 batteryPercentColors = batteryPercentColorsOf(values)
                 batteryPercentPosition = BatteryPercentPosition.fromPref(values.batteryPercentPosition)
                 batteryLayout = batteryLayoutOf(batteryPercentPosition, values)
-                autoWallpaperInterval = AutoWallpaperInterval.fromPref(values.autoWallpaperIntervalMinutes)
+                autoWallpaperInterval = AutoWallpaperRotationPolicy.parseIntervalMinutes(values.autoWallpaperIntervalMinutes)
                 autoWallpaperOrder = AutoWallpaperOrder.fromPref(values.autoWallpaperOrder)
                 rearScreenOffTimeout = RearScreenOffTimeout.fromPref(values.rearScreenOffTimeout)
                 rearScreenSchedule = RearScreenSchedulePrefs(
@@ -410,7 +410,8 @@ internal fun RearScreenApp() {
             sendBatteryRingSync(context, Constants.KEY_DISABLE_LONG_PRESS_EDIT, after.disableLongPress)
         }
         if (after.autoWallpaperIntervalMinutes != before.autoWallpaperIntervalMinutes) {
-            sendAutoWallpaperSync(context, AutoWallpaperInterval.fromPref(after.autoWallpaperIntervalMinutes))
+            sendAutoWallpaperSync(context,
+                AutoWallpaperRotationPolicy.parseIntervalMinutes(after.autoWallpaperIntervalMinutes))
         }
         // 歌词开关不重启背屏中心，和手动切换一样只发同步广播。
         if (after.rearAppWidgets != before.rearAppWidgets) {
@@ -613,7 +614,7 @@ internal fun RearScreenApp() {
             },
             onAutoWallpaperIntervalChange = { interval ->
                 autoWallpaperInterval = interval
-                PrefsBridge.writeAutoWallpaperIntervalFromUi(context, interval.prefValue)
+                PrefsBridge.writeAutoWallpaperIntervalFromUi(context, interval.toString())
                 sendAutoWallpaperSync(context, interval)
             },
             onAutoWallpaperOrderChange = { order ->
@@ -1018,11 +1019,11 @@ private fun rearMediaOf(values: ModulePreferencesSnapshot) = RearMediaSwitches(
     rearLyricInAod = values.rearLyricInAod,
 )
 
-private fun sendAutoWallpaperSync(context: Context, interval: AutoWallpaperInterval) {
+private fun sendAutoWallpaperSync(context: Context, interval: Int) {
     context.sendBroadcast(
         Intent(Constants.ACTION_SYNC_AUTO_WALLPAPER)
             .setPackage(Constants.TARGET_PACKAGE)
-            .putExtra(Constants.EXTRA_INTERVAL_MINUTES, interval.minutes)
+            .putExtra(Constants.EXTRA_INTERVAL_MINUTES, interval)
     )
 }
 

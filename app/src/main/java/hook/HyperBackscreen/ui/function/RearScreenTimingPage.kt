@@ -7,7 +7,9 @@ import hook.HyperBackscreen.ui.components.DetailPageScaffold
 import hook.HyperBackscreen.ui.components.AppGlassTabRow
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -15,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import hook.HyperBackscreen.R
+import hook.HyperBackscreen.hook.subscreen.AutoWallpaperRotationPolicy
 import hook.HyperBackscreen.model.AutoWallpaperInterval
 import hook.HyperBackscreen.model.AutoWallpaperOrder
 import hook.HyperBackscreen.model.RearScreenOffTimeout
@@ -22,11 +25,13 @@ import hook.HyperBackscreen.model.RearScreenScheduleMode
 import hook.HyperBackscreen.model.RearScreenSchedulePrefs
 import hook.HyperBackscreen.ui.components.AnimatedPreferenceVisibility
 import hook.HyperBackscreen.ui.components.CardBlock
+import hook.HyperBackscreen.ui.components.DialogButtonRow
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import hook.HyperBackscreen.ui.components.AppDropdownPreference
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.glass.GlassTextField
 
 /**
  * 「息屏与定时」二级页：管背屏什么时候灭、多久灭、多久换一次壁纸。
@@ -39,12 +44,12 @@ internal fun RearScreenTimingPage(
     rearScreenOffTimeout: RearScreenOffTimeout,
     rearScreenSchedule: RearScreenSchedulePrefs,
     keepRearScreenOnInGame: Boolean,
-    autoWallpaperInterval: AutoWallpaperInterval,
+    autoWallpaperInterval: Int,
     autoWallpaperOrder: AutoWallpaperOrder,
     onRearScreenOffTimeoutChange: (RearScreenOffTimeout) -> Unit,
     onRearScreenScheduleChange: (RearScreenSchedulePrefs) -> Unit,
     onKeepRearScreenOnInGameChange: (Boolean) -> Unit,
-    onAutoWallpaperIntervalChange: (AutoWallpaperInterval) -> Unit,
+    onAutoWallpaperIntervalChange: (Int) -> Unit,
     onAutoWallpaperOrderChange: (AutoWallpaperOrder) -> Unit,
     onBack: () -> Unit
 ) {
@@ -53,6 +58,13 @@ internal fun RearScreenTimingPage(
     // 否则退场期间标题变空、内容塌掉，弹窗会先缩一下再消失。
     var editingSchedule by remember { mutableStateOf<ScheduleTimeField?>(null) }
     var showScheduleDialog by remember { mutableStateOf(false) }
+    var showCustomIntervalDialog by remember { mutableStateOf(false) }
+    val customInterval = autoWallpaperInterval.takeIf { minutes ->
+        minutes > 0 && AutoWallpaperInterval.entries.none { it.minutes == minutes }
+    }
+    val customIntervalText = remember(showCustomIntervalDialog) {
+        TextFieldState((customInterval ?: 30).toString())
+    }
 
     DetailPageScaffold(
         title = stringResource(R.string.rear_screen_timing_title),
@@ -87,17 +99,28 @@ internal fun RearScreenTimingPage(
         item(key = "schedule") {
             CardBlock(pressFeedbackType = PressFeedbackType.None) {
                 AppDropdownPreference(
-                    items = AutoWallpaperInterval.entries.map { stringResource(it.labelRes) },
-                    selectedIndex = autoWallpaperInterval.ordinal,
+                    items = AutoWallpaperInterval.entries.map { stringResource(it.labelRes) } +
+                        if (customInterval != null) {
+                            stringResource(R.string.auto_wallpaper_interval_custom_value, customInterval)
+                        } else {
+                            stringResource(R.string.auto_wallpaper_interval_custom)
+                        },
+                    selectedIndex = AutoWallpaperInterval.entries.indexOfFirst {
+                        it.minutes == autoWallpaperInterval
+                    }.takeIf { it >= 0 } ?: AutoWallpaperInterval.entries.size,
                     title = stringResource(R.string.auto_wallpaper_interval_title),
                     onSelectedIndexChange = { index ->
-                        AutoWallpaperInterval.entries.getOrNull(index)
-                            ?.let(onAutoWallpaperIntervalChange)
+                        if (index == AutoWallpaperInterval.entries.size) {
+                            showCustomIntervalDialog = true
+                        } else {
+                            AutoWallpaperInterval.entries.getOrNull(index)
+                                ?.let { onAutoWallpaperIntervalChange(it.minutes) }
+                        }
                     }
                 )
                 // 顺序 / 随机只在真的会切换时才有意义，关掉就收起，免得留一个死选项。
                 AnimatedPreferenceVisibility(
-                    visible = autoWallpaperInterval != AutoWallpaperInterval.OFF
+                    visible = autoWallpaperInterval != 0
                 ) {
                     AppDropdownPreference(
                         items = AutoWallpaperOrder.entries.map { stringResource(it.labelRes) },
@@ -149,6 +172,33 @@ internal fun RearScreenTimingPage(
                     )
                 }
             }
+        }
+    }
+
+    AppDialog(
+        show = showCustomIntervalDialog,
+        title = stringResource(R.string.auto_wallpaper_interval_custom_title),
+        summary = stringResource(R.string.auto_wallpaper_interval_custom_summary,
+            AutoWallpaperRotationPolicy.MAX_INTERVAL_MINUTES),
+        onDismissRequest = { showCustomIntervalDialog = false },
+    ) {
+        val minutes = customIntervalText.text.toString().toIntOrNull()
+        Column(modifier = Modifier.fillMaxWidth()) {
+            GlassTextField(
+                state = customIntervalText,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            DialogButtonRow(
+                modifier = Modifier.padding(top = 12.dp),
+                secondaryText = stringResource(R.string.common_cancel),
+                onSecondary = { showCustomIntervalDialog = false },
+                primaryText = stringResource(R.string.common_confirm),
+                primaryEnabled = minutes != null && minutes in 1..AutoWallpaperRotationPolicy.MAX_INTERVAL_MINUTES,
+                onPrimary = {
+                    minutes?.let(onAutoWallpaperIntervalChange)
+                    showCustomIntervalDialog = false
+                },
+            )
         }
     }
 

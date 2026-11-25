@@ -12,13 +12,18 @@ public class AutoWallpaperRotationPolicyTest {
         assertEquals(1, AutoWallpaperRotationPolicy.parseIntervalMinutes("1"));
         assertEquals(5, AutoWallpaperRotationPolicy.parseIntervalMinutes("5"));
         assertEquals(15, AutoWallpaperRotationPolicy.parseIntervalMinutes("15"));
+        assertEquals(37, AutoWallpaperRotationPolicy.parseIntervalMinutes("37"));
+        assertEquals(1440, AutoWallpaperRotationPolicy.parseIntervalMinutes("1440"));
     }
 
     @Test
     public void rejectsUnsupportedIntervals() {
         assertEquals(0, AutoWallpaperRotationPolicy.parseIntervalMinutes(null));
-        assertEquals(0, AutoWallpaperRotationPolicy.parseIntervalMinutes("2"));
+        assertEquals(0, AutoWallpaperRotationPolicy.parseIntervalMinutes("1441"));
+        assertEquals(0, AutoWallpaperRotationPolicy.parseIntervalMinutes("-1"));
         assertEquals(0, AutoWallpaperRotationPolicy.parseIntervalMinutes("invalid"));
+        assertEquals("37", AutoWallpaperRotationPolicy.normalizePreferenceValue("037"));
+        assertEquals("0", AutoWallpaperRotationPolicy.normalizePreferenceValue("1441"));
     }
 
     @Test
@@ -83,5 +88,7 @@ public class AutoWallpaperRotationPolicyTest {
                 AutoWallpaperRotationPolicy.remainingDelayMillis(start, start + 90_000L, 1));
         assertEquals(Long.MAX_VALUE,
                 AutoWallpaperRotationPolicy.remainingDelayMillis(start, start, 0));
+        assertEquals(2_220_000L,
+                AutoWallpaperRotationPolicy.remainingDelayMillis(start, start, 37));
     }
 }

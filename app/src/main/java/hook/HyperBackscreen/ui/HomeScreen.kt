@@ -2,7 +2,6 @@ package hook.HyperBackscreen.ui
 
 import androidx.compose.ui.platform.LocalDensity
 import hook.HyperBackscreen.ui.components.effect.BgEffectBackground
-import hook.HyperBackscreen.model.AutoWallpaperInterval
 import hook.HyperBackscreen.model.AutoWallpaperOrder
 import hook.HyperBackscreen.model.RearScreenOffTimeout
 import hook.HyperBackscreen.model.RearScreenSchedulePrefs
@@ -265,7 +264,7 @@ internal fun HomeScreen(
     disableLongPress: Boolean,
     removeWallpaperLimit: Boolean,
     removeAppCardLimit: Boolean,
-    autoWallpaperInterval: AutoWallpaperInterval,
+    autoWallpaperInterval: Int,
     autoWallpaperOrder: AutoWallpaperOrder,
     rearScreenOffTimeout: RearScreenOffTimeout,
     rearScreenSchedule: RearScreenSchedulePrefs,
@@ -288,7 +287,7 @@ internal fun HomeScreen(
     onDisableLongPressChange: (Boolean) -> Unit,
     onRemoveWallpaperLimitChange: (Boolean) -> Unit,
     onRemoveAppCardLimitChange: (Boolean) -> Unit,
-    onAutoWallpaperIntervalChange: (AutoWallpaperInterval) -> Unit,
+    onAutoWallpaperIntervalChange: (Int) -> Unit,
     onAutoWallpaperOrderChange: (AutoWallpaperOrder) -> Unit,
     onRearScreenOffTimeoutChange: (RearScreenOffTimeout) -> Unit,
     onRearScreenScheduleChange: (RearScreenSchedulePrefs) -> Unit,
@@ -338,7 +337,7 @@ internal fun HomeScreen(
         disableLongPress = disableLongPress,
         removeWallpaperLimit = removeWallpaperLimit,
         removeAppCardLimit = removeAppCardLimit,
-        autoWallpaperEnabled = autoWallpaperInterval != AutoWallpaperInterval.OFF,
+        autoWallpaperEnabled = autoWallpaperInterval != 0,
         rearScreenOffTimeoutActive = rearScreenOffTimeout != RearScreenOffTimeout.SYSTEM
                 || rearScreenSchedule.enabled,
         keepRearScreenOnInGame = keepRearScreenOnInGame,
@@ -357,7 +356,7 @@ internal fun HomeScreen(
         batteryRingSupported = BatteryRingGeometry.isCalibratedDevice(Build.DEVICE),
         disableLongPress = disableLongPress,
         removeAppCardLimit = removeAppCardLimit,
-        autoWallpaperEnabled = autoWallpaperInterval != AutoWallpaperInterval.OFF,
+        autoWallpaperEnabled = autoWallpaperInterval != 0,
         rearScreenOffTimeoutActive = rearScreenOffTimeout != RearScreenOffTimeout.SYSTEM
                 || rearScreenSchedule.enabled,
         keepRearScreenOnInGame = keepRearScreenOnInGame,

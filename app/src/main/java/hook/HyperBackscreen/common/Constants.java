@@ -90,6 +90,9 @@ public final class Constants {
     public static final String KEY_MUSIC_WIDGET_WHITELIST_PACKAGES = "music_widget_whitelist_packages";
     /** 背屏小部件：用户选中的 AppWidget 提供方（ComponentName 扁平串，一行一个），见 RearWidgetList。 */
     public static final String KEY_REAR_APP_WIDGETS = "rear_app_widgets";
+    /** 背屏桌面的置顶应用与最近启动应用，按组件名逐行保存。 */
+    public static final String KEY_REAR_DESKTOP_FAVORITES = "rear_desktop_favorites";
+    public static final String KEY_REAR_DESKTOP_RECENTS = "rear_desktop_recents";
     /**
      * 按应用禁用背屏「双击熄屏」（包名列表，PackageListCodec 编码）。与上面的双击唤醒名单
      * 互不相干：那份管「熄屏时双击不亮」，这份管「亮屏时双击不灭」。
@@ -125,6 +128,15 @@ public final class Constants {
     public static final String PERMISSION_SYNC_HOST = MODULE_PACKAGE + ".permission.SYNC_HOST";
     /** 背屏面板写字符串偏好（息屏档位、换壁纸间隔、电量环样式），键与取值都有白名单。 */
     public static final String PANEL_PREFERENCE_METHOD_SET_STRING = "set_panel_string_preference";
+    public static final String PANEL_DESKTOP_APP_METHOD_UPDATE = "update_desktop_app";
+    public static final String PANEL_DESKTOP_APP_OP_TOGGLE_FAVORITE = "toggle_favorite";
+    public static final String PANEL_DESKTOP_APP_OP_RECORD_RECENT = "record_recent";
+    public static final String PANEL_NETWORK_METHOD_QUERY = "query_network";
+    public static final String PANEL_NETWORK_METHOD_TOGGLE = "toggle_network";
+    public static final String PANEL_NETWORK_WIFI = "wifi";
+    public static final String PANEL_NETWORK_MOBILE_DATA = "mobile_data";
+    public static final String EXTRA_NETWORK_AVAILABLE = "network_available";
+    public static final String EXTRA_NETWORK_ENABLED = "network_enabled";
     public static final String ACTION_SYNC_BATTERY_RING =
             MODULE_PACKAGE + ".action.SYNC_BATTERY_RING";
     public static final String ACTION_SYNC_AUTO_WALLPAPER =

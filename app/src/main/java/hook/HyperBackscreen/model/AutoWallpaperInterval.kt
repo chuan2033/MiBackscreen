@@ -14,9 +14,4 @@ internal enum class AutoWallpaperInterval(
 
     val prefValue: String
         get() = minutes.toString()
-
-    companion object {
-        fun fromPref(value: String?): AutoWallpaperInterval =
-            entries.firstOrNull { it.prefValue == value } ?: OFF
-    }
 }

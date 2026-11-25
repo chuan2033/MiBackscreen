@@ -6,6 +6,7 @@ import androidx.annotation.Nullable;
 /** Pure interval and index rules shared by the host scheduler and unit tests. */
 public final class AutoWallpaperRotationPolicy {
     public static final int OFF = 0;
+    public static final int MAX_INTERVAL_MINUTES = 24 * 60;
     /** 按列表顺序循环；默认值，保持升级前后行为一致。 */
     public static final String ORDER_SEQUENTIAL = "sequential";
     /** 每次从「除当前以外」的候选里随机挑一张。 */
@@ -25,7 +26,7 @@ public final class AutoWallpaperRotationPolicy {
     }
 
     public static int normalizeIntervalMinutes(int minutes) {
-        return minutes == 1 || minutes == 5 || minutes == 15 ? minutes : OFF;
+        return minutes >= 1 && minutes <= MAX_INTERVAL_MINUTES ? minutes : OFF;
     }
 
     @NonNull

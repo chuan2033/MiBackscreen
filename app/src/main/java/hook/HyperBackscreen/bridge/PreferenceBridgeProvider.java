@@ -47,6 +47,29 @@ public final class PreferenceBridgeProvider extends ContentProvider {
             return result;
         }
 
+        if (Constants.PANEL_DESKTOP_APP_METHOD_UPDATE.equals(method)) {
+            String component = extras != null
+                    ? extras.getString(Constants.EXTRA_REAR_DESKTOP_COMPONENT) : null;
+            String updated = context != null
+                    ? PrefsBridge.applyRearDesktopAppAction(context.getApplicationContext(), arg, component)
+                    : null;
+            result.putBoolean(Constants.EXTRA_PREFERENCE_ACCEPTED, updated != null);
+            if (updated != null) result.putString(Constants.EXTRA_PREFERENCE_VALUE, updated);
+            return result;
+        }
+
+        if (Constants.PANEL_NETWORK_METHOD_QUERY.equals(method)
+                || Constants.PANEL_NETWORK_METHOD_TOGGLE.equals(method)) {
+            Boolean enabled = context == null ? null
+                    : Constants.PANEL_NETWORK_METHOD_TOGGLE.equals(method)
+                    ? RearNetworkControl.INSTANCE.toggle(context.getApplicationContext(), arg)
+                    : RearNetworkControl.INSTANCE.status(context.getApplicationContext(), arg);
+            result.putBoolean(Constants.EXTRA_NETWORK_AVAILABLE, enabled != null);
+            if (enabled != null) result.putBoolean(Constants.EXTRA_NETWORK_ENABLED, enabled);
+            result.putBoolean(Constants.EXTRA_PREFERENCE_ACCEPTED, enabled != null);
+            return result;
+        }
+
         if (Constants.PANEL_PREFERENCE_METHOD_SET_STRING.equals(method)) {
             String value = extras != null ? extras.getString(Constants.EXTRA_PREFERENCE_VALUE) : null;
             String normalized = PrefsBridge.normalizePanelStringValue(arg, value);

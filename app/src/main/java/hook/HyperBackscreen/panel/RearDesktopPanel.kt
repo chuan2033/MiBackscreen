@@ -39,6 +39,9 @@ internal object RearDesktopPanel {
     private var appContext: Context? = null
     private var receiverRegistered = false
     private var launchInFlight = false
+    private var pendingRecentComponent: ComponentName? = null
+    private var pendingRecentSessionId = 0
+    private var showingSessionId = 0
     private var resumedLauncher = WeakReference<Activity>(null)
     private var launcherResumeGeneration = 0L
     /** 最近一次「回背屏首页」：会话编号、请求时的首页恢复代次与时间。 */
@@ -97,6 +100,9 @@ internal object RearDesktopPanel {
     fun launch(activity: Activity, component: ComponentName, onDone: (String?) -> Unit) {
         if (launchInFlight) return
         launchInFlight = true
+        pendingRecentComponent = component
+        pendingRecentSessionId = 0
+        showingSessionId = 0
         val requestId = UUID.randomUUID().toString()
         val extras = Bundle().apply {
             putInt(Constants.EXTRA_REAR_DESKTOP_PROTOCOL, Constants.REAR_DESKTOP_PROTOCOL_VERSION)
@@ -117,9 +123,12 @@ internal object RearDesktopPanel {
             }
             launchInFlight = false
             if (outcome == RearCastPolicy.Outcome.ACCEPTED) {
+                pendingRecentSessionId = result?.getInt(Constants.EXTRA_REAR_DESKTOP_SESSION_ID, 0) ?: 0
                 applySnapshot(result)
+                if (showingSessionId == pendingRecentSessionId) maybeRecordRecent(showingSessionId)
                 onDone(null)
             } else {
+                pendingRecentComponent = null
                 onDone(message(app, outcome))
             }
         }
@@ -169,8 +178,12 @@ internal object RearDesktopPanel {
         val state = RearDesktopSession.State.fromWire(extras.getString(Constants.EXTRA_REAR_DESKTOP_STATE))
         val sessionId = extras.getInt(Constants.EXTRA_REAR_DESKTOP_SESSION_ID, 0)
         when (state) {
-            RearDesktopSession.State.SHOWING -> showControls(sessionId)
+            RearDesktopSession.State.SHOWING -> {
+                showControls(sessionId)
+                maybeRecordRecent(sessionId)
+            }
             RearDesktopSession.State.IDLE -> {
+                if (sessionId == pendingRecentSessionId) pendingRecentComponent = null
                 RearSessionControls.hide()
                 if (extras.getString(Constants.EXTRA_REAR_DESKTOP_REASON) == RearDesktopSession.EndReason.HOME.wire) {
                     markHomeEnded(sessionId)
@@ -183,6 +196,14 @@ internal object RearDesktopPanel {
     private fun showControls(sessionId: Int) {
         val context = appContext ?: return
         RearSessionControls.show(context, sessionId)
+    }
+
+    private fun maybeRecordRecent(sessionId: Int) {
+        showingSessionId = sessionId
+        val component = pendingRecentComponent ?: return
+        if (sessionId <= 0 || sessionId != pendingRecentSessionId) return
+        pendingRecentComponent = null
+        appContext?.let { RearDesktopAppsClient.recordRecent(it, component) }
     }
 
     private object StatusReceiver : BroadcastReceiver() {
@@ -204,8 +225,12 @@ internal object RearDesktopPanel {
             DiagnosticLogStore.recordRemoteAsync(context,
                 "rear_desktop status session=$sessionId state=${state?.wire} reason=$reason")
             when (state) {
-                RearDesktopSession.State.SHOWING -> showControls(sessionId)
+                RearDesktopSession.State.SHOWING -> {
+                    showControls(sessionId)
+                    maybeRecordRecent(sessionId)
+                }
                 RearDesktopSession.State.IDLE -> {
+                    if (sessionId == pendingRecentSessionId) pendingRecentComponent = null
                     RearSessionControls.hide(sessionId)
                     when {
                         reason == RearDesktopSession.EndReason.HOME.wire -> markHomeEnded(sessionId)
