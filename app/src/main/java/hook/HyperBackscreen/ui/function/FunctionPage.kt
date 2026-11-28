@@ -150,8 +150,7 @@ internal fun FunctionPage(
                 SwitchPreference(
                     checked = fixRearScreenApply,
                     onCheckedChange = onFixRearScreenApplyChange,
-                    title = stringResource(R.string.home_fix_apply_title),
-                    summary = stringResource(R.string.home_fix_apply_summary)
+                    title = stringResource(R.string.home_fix_apply_title)
                 )
                 SwitchPreference(
                     checked = faceEnrollmentCompat,

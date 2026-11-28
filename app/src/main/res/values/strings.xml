@@ -117,7 +117,6 @@
     <string name="home_remove_wallpaper_limit_title">Remove wallpaper count limit</string>
     <string name="home_remove_app_card_limit_title">Remove app card count limit</string>
     <string name="home_fix_apply_title">Fix wallpaper apply failure</string>
-    <string name="home_fix_apply_summary">Requires the theme crack module</string>
     <string name="face_enrollment_compat_title">Fix face enrollment compatibility</string>
     <string name="face_enrollment_compat_summary">Turn on when AI Companion enrolls a face</string>
     <string name="home_status_activated">Activated</string>

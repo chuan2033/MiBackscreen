@@ -116,7 +116,6 @@
     <string name="home_remove_wallpaper_limit_title">移除壁纸数量限制</string>
     <string name="home_remove_app_card_limit_title">移除应用卡数量限制</string>
     <string name="home_fix_apply_title">修复壁纸应用失败</string>
-    <string name="home_fix_apply_summary">需配合主题破解模块</string>
     <string name="face_enrollment_compat_title">修复人脸录入兼容</string>
     <string name="face_enrollment_compat_summary">AI 陪伴录入人脸时开启</string>
     <string name="home_status_activated">已激活</string>
