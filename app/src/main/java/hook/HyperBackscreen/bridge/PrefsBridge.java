@@ -16,6 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import hook.HyperBackscreen.app.ModuleApp;
 import hook.HyperBackscreen.common.Constants;
+import hook.HyperBackscreen.common.RearDesktopAppList;
 import hook.HyperBackscreen.common.RearDesktopPolicy;
 import hook.HyperBackscreen.common.RearScreenSchedule;
 import hook.HyperBackscreen.common.RearScreenWakeMatcher;
@@ -162,6 +163,7 @@ public final class PrefsBridge {
     public static final String DEFAULT_MUSIC_WIDGET_WHITELIST_PACKAGES = "";
     /** 背屏小部件默认不加任何页面。 */
     public static final String DEFAULT_REAR_APP_WIDGETS = "";
+    public static final String DEFAULT_REAR_DESKTOP_APPS = "";
     /** 按应用禁用背屏双击熄屏的名单默认空：系统原逻辑不变。 */
     public static final String DEFAULT_DOUBLE_TAP_SLEEP_DISABLED_PACKAGES = "";
     public static final boolean DEFAULT_THEME_SETTINGS_SHORTCUT = true;
@@ -258,6 +260,8 @@ public final class PrefsBridge {
                 Constants.KEY_MUSIC_WIDGET_WHITELIST_PACKAGES,
                 DEFAULT_MUSIC_WIDGET_WHITELIST_PACKAGES);
         BACKUP_STRING_DEFAULTS.put(Constants.KEY_REAR_APP_WIDGETS, DEFAULT_REAR_APP_WIDGETS);
+        BACKUP_STRING_DEFAULTS.put(Constants.KEY_REAR_DESKTOP_FAVORITES, DEFAULT_REAR_DESKTOP_APPS);
+        BACKUP_STRING_DEFAULTS.put(Constants.KEY_REAR_DESKTOP_RECENTS, DEFAULT_REAR_DESKTOP_APPS);
     }
 
     private PrefsBridge() {
@@ -1022,6 +1026,14 @@ public final class PrefsBridge {
             case Constants.KEY_REAR_APP_WIDGETS:
                 return hook.HyperBackscreen.common.RearWidgetList.encode(
                         hook.HyperBackscreen.common.RearWidgetList.parse(value));
+            case Constants.KEY_REAR_DESKTOP_FAVORITES:
+                return RearDesktopAppList.encode(
+                        RearDesktopAppList.parse(value, RearDesktopAppList.MAX_FAVORITES),
+                        RearDesktopAppList.MAX_FAVORITES);
+            case Constants.KEY_REAR_DESKTOP_RECENTS:
+                return RearDesktopAppList.encode(
+                        RearDesktopAppList.parse(value, RearDesktopAppList.MAX_RECENTS),
+                        RearDesktopAppList.MAX_RECENTS);
             default:
                 return null;
         }
@@ -1606,6 +1618,69 @@ public final class PrefsBridge {
                 Constants.KEY_AUTO_WALLPAPER_INTERVAL_MINUTES, DEFAULT_AUTO_WALLPAPER_INTERVAL_MINUTES));
     }
 
+    @NonNull
+    public static String readRearDesktopFavoritesForRemote() {
+        return readDesktopListForRemote(Constants.KEY_REAR_DESKTOP_FAVORITES,
+                RearDesktopAppList.MAX_FAVORITES);
+    }
+
+    @NonNull
+    public static String readRearDesktopRecentsForRemote() {
+        return readDesktopListForRemote(Constants.KEY_REAR_DESKTOP_RECENTS,
+                RearDesktopAppList.MAX_RECENTS);
+    }
+
+    @NonNull
+    private static String readDesktopListForRemote(@NonNull String key, int limit) {
+        try {
+            SharedPreferences prefs = remotePrefsFromModule();
+            if (prefs == null) return DEFAULT_REAR_DESKTOP_APPS;
+            return RearDesktopAppList.encode(
+                    RearDesktopAppList.parse(prefs.getString(key, DEFAULT_REAR_DESKTOP_APPS), limit), limit);
+        } catch (Throwable error) {
+            Log.w(TAG, "Rear desktop list read failed for " + key, error);
+            return DEFAULT_REAR_DESKTOP_APPS;
+        }
+    }
+
+    /** 在模块进程中串行更新名单，并同步提交到 LSPosed 远程偏好。 */
+    @Nullable
+    static synchronized String applyRearDesktopAppAction(@NonNull Context context,
+                                                           @Nullable String op,
+                                                           @Nullable String component) {
+        if (!RearDesktopAppList.isAllowed(component)) return null;
+        String key;
+        int limit;
+        if (Constants.PANEL_DESKTOP_APP_OP_TOGGLE_FAVORITE.equals(op)) {
+            key = Constants.KEY_REAR_DESKTOP_FAVORITES;
+            limit = RearDesktopAppList.MAX_FAVORITES;
+        } else if (Constants.PANEL_DESKTOP_APP_OP_RECORD_RECENT.equals(op)) {
+            key = Constants.KEY_REAR_DESKTOP_RECENTS;
+            limit = RearDesktopAppList.MAX_RECENTS;
+        } else {
+            return null;
+        }
+        XposedService service = ModuleApp.awaitReadyService();
+        if (service == null) return null;
+        try {
+            SharedPreferences remotePrefs = service.getRemotePreferences(Constants.PREF_GROUP);
+            String current = RearDesktopAppList.encode(
+                    RearDesktopAppList.parse(remotePrefs.getString(key, ""), limit), limit);
+            String next = Constants.PANEL_DESKTOP_APP_OP_TOGGLE_FAVORITE.equals(op)
+                    ? RearDesktopAppList.toggleFavorite(current, component)
+                    : RearDesktopAppList.recordRecent(current, component);
+            if (Constants.PANEL_DESKTOP_APP_OP_TOGGLE_FAVORITE.equals(op) && current.equals(next)) {
+                return null;
+            }
+            if (!remotePrefs.edit().putString(key, next).commit()) return null;
+            local(context).edit().putString(key, next).remove(PENDING_UI_PREFIX + key).apply();
+            return next;
+        } catch (Throwable error) {
+            Log.w(TAG, "Rear desktop list write failed for " + key, error);
+            return null;
+        }
+    }
+
     public static boolean requestEnableBatteryRingWrite(@NonNull Context context, boolean enabled) {
         return requestPanelPreferenceWrite(context, Constants.KEY_ENABLE_BATTERY_RING, enabled);
     }
@@ -1700,11 +1775,8 @@ public final class PrefsBridge {
                 return null;
             }
             case Constants.KEY_AUTO_WALLPAPER_INTERVAL_MINUTES: {
-                for (hook.HyperBackscreen.model.AutoWallpaperInterval entry
-                        : hook.HyperBackscreen.model.AutoWallpaperInterval.getEntries()) {
-                    if (entry.getPrefValue().equals(value)) return value;
-                }
-                return null;
+                String normalized = AutoWallpaperRotationPolicy.normalizePreferenceValue(value);
+                return normalized.equals(value) ? normalized : null;
             }
             case Constants.KEY_BATTERY_RING_STYLE: {
                 for (hook.HyperBackscreen.batteryring.BatteryRingStyle entry
@@ -1818,6 +1890,8 @@ public final class PrefsBridge {
             flushUiStringPreference(localPrefs, remotePrefs, Constants.KEY_DOUBLE_TAP_SLEEP_DISABLED_PACKAGES);
             flushUiStringPreference(localPrefs, remotePrefs, Constants.KEY_MUSIC_WIDGET_WHITELIST_PACKAGES);
             flushUiStringPreference(localPrefs, remotePrefs, Constants.KEY_REAR_APP_WIDGETS);
+            flushUiStringPreference(localPrefs, remotePrefs, Constants.KEY_REAR_DESKTOP_FAVORITES);
+            flushUiStringPreference(localPrefs, remotePrefs, Constants.KEY_REAR_DESKTOP_RECENTS);
             flushUiStringPreference(localPrefs, remotePrefs, Constants.KEY_BATTERY_COLOR_IDLE);
             flushUiStringPreference(localPrefs, remotePrefs, Constants.KEY_BATTERY_COLOR_CHARGING);
             flushUiStringPreference(localPrefs, remotePrefs, Constants.KEY_BATTERY_COLOR_LOW);
@@ -1914,6 +1988,8 @@ public final class PrefsBridge {
                     Constants.KEY_MUSIC_WIDGET_WHITELIST_PACKAGES,
                     DEFAULT_MUSIC_WIDGET_WHITELIST_PACKAGES);
             syncStringKey(localPrefs, remotePrefs, Constants.KEY_REAR_APP_WIDGETS, DEFAULT_REAR_APP_WIDGETS);
+            syncStringKey(localPrefs, remotePrefs, Constants.KEY_REAR_DESKTOP_FAVORITES, DEFAULT_REAR_DESKTOP_APPS);
+            syncStringKey(localPrefs, remotePrefs, Constants.KEY_REAR_DESKTOP_RECENTS, DEFAULT_REAR_DESKTOP_APPS);
             syncStringKey(
                     localPrefs,
                     remotePrefs,

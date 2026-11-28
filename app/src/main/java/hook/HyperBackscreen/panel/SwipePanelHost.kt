@@ -15,6 +15,8 @@ import android.graphics.Typeface
 import android.graphics.Canvas
 import android.graphics.Bitmap
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.animation.ArgbEvaluator
 import android.animation.ValueAnimator
 import android.app.Activity
@@ -48,12 +50,17 @@ import hook.HyperBackscreen.bridge.PrefsBridge
 import hook.HyperBackscreen.bridge.DiagnosticLogStore
 import hook.HyperBackscreen.bridge.RearCastClient
 import hook.HyperBackscreen.common.RearCastPolicy
+import hook.HyperBackscreen.common.RearDesktopAppList
 import hook.HyperBackscreen.common.Constants
 import hook.HyperBackscreen.common.BackgroundTasks
 import hook.HyperBackscreen.batteryring.BatteryRingGeometry
 import hook.HyperBackscreen.batteryring.BatteryRingHost
 import android.os.Handler
 import android.os.Looper
+import android.net.wifi.WifiManager
+import android.telephony.SubscriptionManager
+import android.telephony.TelephonyCallback
+import android.telephony.TelephonyManager
 import java.lang.ref.WeakReference
 import kotlin.math.abs
 import kotlin.math.max
@@ -100,7 +107,7 @@ object SwipePanelHost {
     /** 带速度收尾时动画的最短时长，避免一甩就闪没。 */
     private const val DISMISS_FLING_MIN_MS = 120L
     private const val MODULE_TITLE = "MiBackscreen"
-    private const val PREVIEW_LAYOUT_REVISION = 2
+    private const val PREVIEW_LAYOUT_REVISION = 4
     private const val APP_ICON_DP = 40
     private const val APP_CELL_MIN_DP = 64
     private const val APP_LABEL_TEXT_SP = 11f
@@ -1045,6 +1052,7 @@ object SwipePanelHost {
         apps: List<PanelApp>,
         columns: Int,
         status: TextView,
+        favoritesOverride: String? = null,
     ) {
         grid.removeAllViews()
         if (apps.isEmpty()) {
@@ -1057,26 +1065,60 @@ object SwipePanelHost {
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             return
         }
-        apps.chunked(columns).forEachIndexed { index, rowApps ->
-            val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-            for (i in 0 until columns) {
-                val app = rowApps.getOrNull(i)
-                val cell = if (app == null) Space(activity) else appCell(activity, palette, app, grid, status)
-                row.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val byComponent = apps.associateBy { it.component.flattenToString() }
+        val favorites = RearDesktopAppList.parse(
+            favoritesOverride ?: PrefsBridge.readRearDesktopFavoritesForRemote(),
+            RearDesktopAppList.MAX_FAVORITES,
+        ).mapNotNull(byComponent::get)
+        val favoriteKeys = favorites.mapTo(mutableSetOf()) { it.component.flattenToString() }
+        val recents = RearDesktopAppList.parse(
+            PrefsBridge.readRearDesktopRecentsForRemote(), RearDesktopAppList.MAX_RECENTS,
+        ).filterNot { it in favoriteKeys }.mapNotNull(byComponent::get)
+        val recentKeys = recents.mapTo(mutableSetOf()) { it.component.flattenToString() }
+        val remaining = apps.filterNot { it.component.flattenToString() in favoriteKeys ||
+            it.component.flattenToString() in recentKeys }
+        val sections = listOf(
+            strings.appsFavorites to favorites,
+            strings.appsRecents to recents,
+            strings.appsAll to remaining,
+        )
+        sections.forEach { (title, items) ->
+            if (items.isEmpty()) return@forEach
+            grid.addView(TextView(activity).apply {
+                text = title
+                textSize = TILE_TITLE_TEXT_SP
+                setTextColor(palette.summary)
+                setPadding(0, dp(activity, 10).toInt(), 0, dp(activity, 4).toInt())
+            })
+            items.chunked(columns).forEachIndexed { index, rowApps ->
+                val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+                for (i in 0 until columns) {
+                    val app = rowApps.getOrNull(i)
+                    val cell = if (app == null) Space(activity) else appCell(
+                        activity, palette, strings, app, grid, status, apps, columns,
+                        app.component.flattenToString() in favoriteKeys,
+                        favoriteKeys.size,
+                    )
+                    row.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                }
+                grid.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT).apply { if (index > 0) topMargin = dp(activity, 4).toInt() })
             }
-            grid.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT).apply { if (index > 0) topMargin = dp(activity, 4).toInt() })
         }
     }
 
-    private fun appCell(activity: Activity, palette: PanelPalette, app: PanelApp, grid: View, status: TextView): View {
+    private fun appCell(
+        activity: Activity, palette: PanelPalette, strings: PanelStrings, app: PanelApp,
+        grid: LinearLayout, status: TextView, apps: List<PanelApp>, columns: Int,
+        pinned: Boolean, favoriteCount: Int,
+    ): View {
         val iconPx = dp(activity, APP_ICON_DP).toInt()
         val cell = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             val padding = dp(activity, 4).toInt()
             setPadding(padding, padding, padding, padding)
-            contentDescription = app.label
+            contentDescription = app.label + ", " + if (pinned) strings.appsUnpinHint else strings.appsPinHint
             accessibilityDelegate = buttonDelegate()
             addView(ImageView(activity).apply {
                 if (app.icon != null) setImageBitmap(app.icon)
@@ -1110,6 +1152,24 @@ object SwipePanelHost {
                 grid.alpha = 1f
                 if (message != null) showStatus(status, message)
             }
+        }
+        cell.setOnLongClickListener {
+            if (RearDesktopPanel.isLaunchInFlight()) return@setOnLongClickListener true
+            cell.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            val generation = showGeneration
+            RearDesktopAppsClient.toggleFavorite(activity, app.component) { updated ->
+                if (generation != showGeneration || activity.isDestroyed) return@toggleFavorite
+                if (updated == null) {
+                    showStatus(status, if (!pinned && favoriteCount >= RearDesktopAppList.MAX_FAVORITES)
+                        strings.appsPinLimit else strings.saveFailed)
+                } else {
+                    val nowPinned = RearDesktopAppList.parse(updated, RearDesktopAppList.MAX_FAVORITES)
+                        .contains(app.component.flattenToString())
+                    showStatus(status, if (nowPinned) strings.appsPinned else strings.appsUnpinned)
+                    fillAppGrid(activity, grid, palette, strings, apps, columns, status, updated)
+                }
+            }
+            true
         }
         return cell
     }
@@ -1168,6 +1228,7 @@ object SwipePanelHost {
                     is CycleTileSpec -> append(spec.read())
                     // 预览图里动作卡片只画默认文字，不查实时状态。
                     is ActionTileSpec -> append(spec.defaultText)
+                    is NetworkTileSpec -> append(strings.networkChecking)
                 }
                 append(';')
             }
@@ -1178,7 +1239,7 @@ object SwipePanelHost {
     }
 
     /**
-     * 设置页内容：两列网格，第一张是「投放」动作卡片，其后是开关 / 循环卡片；失败原因显示在标签行的 [status]。
+     * 设置页内容：系统开关与模块设置各自成组，卡片按两列排列；失败原因显示在标签行的 [status]。
      *
      * 背屏离眼睛远，整张卡片都是点击区；每行高度至少 [TILE_ROW_HEIGHT_DP]，标题和取值完整显示，
      * 超出一屏的卡片上下滑动查看。[host] 为 null 时用于离屏预览：卡片不响应点击，
@@ -1203,38 +1264,50 @@ object SwipePanelHost {
             )
         }
         val specs = panelTileSpecs(strings)
-        val action = specs.firstOrNull { it is ActionTileSpec }
-        val cells = mutableListOf<View>()
-        if (action != null) cells += tileView(context, palette, strings, action, host, status)
-        cells += specs.filter { it !== action }.map { spec -> tileView(context, palette, strings, spec, host, status) }
         val rowHeight = dp(context, TILE_ROW_HEIGHT_DP).toInt()
-        cells.chunked(2).forEachIndexed { index, pair ->
-            val row = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                // 行高至少 TILE_ROW_HEIGHT_DP；系统字号调大时跟着文字长高，不裁掉文字。
-                minimumHeight = rowHeight
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply {
-                    if (index > 0) topMargin = gap
-                }
-            }
-            pair.forEachIndexed { i, tile ->
-                tile.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-                    if (i > 0) marginStart = gap
-                }
-                row.addView(tile)
-            }
-            if (pair.size == 1) {
-                row.addView(Space(context).apply {
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-                        marginStart = gap
+        fun addSection(title: String, items: List<PanelTileSpec>) {
+            if (items.isEmpty()) return
+            column.addView(TextView(context).apply {
+                text = title
+                textSize = TILE_TITLE_TEXT_SP
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(palette.summary)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(context, 10).toInt()
+                bottomMargin = dp(context, 6).toInt()
+            })
+            items.map { tileView(context, palette, strings, it, host, status) }
+                .chunked(2).forEachIndexed { index, pair ->
+                    val row = LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        // 行高至少 TILE_ROW_HEIGHT_DP；系统字号调大时跟着文字长高。
+                        minimumHeight = rowHeight
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ).apply { if (index > 0) topMargin = gap }
                     }
-                })
-            }
-            column.addView(row)
+                    pair.forEachIndexed { i, tile ->
+                        tile.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                            if (i > 0) marginStart = gap
+                        }
+                        row.addView(tile)
+                    }
+                    if (pair.size == 1) {
+                        row.addView(Space(context).apply {
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                                marginStart = gap
+                            }
+                        })
+                    }
+                    column.addView(row)
+                }
         }
+        addSection(strings.systemSettingsTitle, specs.filterIsInstance<NetworkTileSpec>())
+        val moduleSpecs = specs.filterNot { it is NetworkTileSpec }
+        addSection(strings.moduleSettingsTitle,
+            moduleSpecs.filterIsInstance<ActionTileSpec>() + moduleSpecs.filterNot { it is ActionTileSpec })
         return column
     }
 
@@ -1336,6 +1409,11 @@ object SwipePanelHost {
         val run: (Activity, (ActionOutcome) -> Unit) -> Unit,
     ) : PanelTileSpec
 
+    private class NetworkTileSpec(
+        override val title: String,
+        val type: String,
+    ) : PanelTileSpec
+
     /** 动作结果：[error] 非空时提示失败原因；[dismissPanel] 为 true 时关闭面板。 */
     private class ActionOutcome(val error: String?, val dismissPanel: Boolean)
 
@@ -1384,16 +1462,24 @@ object SwipePanelHost {
                 PrefsBridge.requestPanelStringWrite(context, Constants.KEY_REAR_SCREEN_OFF_TIMEOUT, value)
             },
         )
+        val customWallpaperInterval = PrefsBridge.readAutoWallpaperIntervalForRemote()
+        val wallpaperIntervalOptions = AutoWallpaperInterval.entries.map {
+            it.prefValue to strings.label(it.labelRes, it.prefValue)
+        } + if (customWallpaperInterval.toIntOrNull()?.let { minutes ->
+                minutes > 0 && AutoWallpaperInterval.entries.none { it.minutes == minutes }
+            } == true) {
+            listOf(customWallpaperInterval to strings.customIntervalLabel(customWallpaperInterval.toInt()))
+        } else emptyList()
         specs += CycleTileSpec(
             title = strings.autoWallpaperTitle,
-            options = AutoWallpaperInterval.entries.map { it.prefValue to strings.label(it.labelRes, it.prefValue) },
-            read = { AutoWallpaperInterval.fromPref(PrefsBridge.readAutoWallpaperIntervalForRemote()).prefValue },
+            options = wallpaperIntervalOptions,
+            read = { PrefsBridge.readAutoWallpaperIntervalForRemote() },
             write = { context, value ->
                 PrefsBridge.requestPanelStringWrite(context, Constants.KEY_AUTO_WALLPAPER_INTERVAL_MINUTES, value)
             },
             // 定时器就在本进程里，直接通知它按新间隔重排（同步广播要求模块签名权限，宿主发不出）。
             onSaved = { _, value ->
-                AutoWallpaperRotationHost.updateIntervalForAll(AutoWallpaperInterval.fromPref(value).minutes)
+                AutoWallpaperRotationHost.updateIntervalForAll(value.toInt())
             },
         )
         specs += ToggleTileSpec(
@@ -1421,6 +1507,8 @@ object SwipePanelHost {
             onSaved = { _, value -> RearLyricHost.onPanelPreferenceChanged(Constants.KEY_REAR_LYRIC_IN_AOD, value) },
         )
         specs += rearCastTileSpec(strings)
+        specs += NetworkTileSpec(strings.wifiTitle, Constants.PANEL_NETWORK_WIFI)
+        specs += NetworkTileSpec(strings.mobileDataTitle, Constants.PANEL_NETWORK_MOBILE_DATA)
         return specs
     }
 
@@ -1569,6 +1657,52 @@ object SwipePanelHost {
                 }
             }
 
+            is NetworkTileSpec -> {
+                var enabled: Boolean? = null
+                var loaded = false
+                fun render(animate: Boolean = true) {
+                    val label = when (enabled) {
+                        true -> strings.networkOn
+                        false -> strings.networkOff
+                        null -> if (loaded) strings.networkUnavailable else strings.networkChecking
+                    }
+                    look.apply(
+                        background = if (enabled == true) palette.tileOn else palette.tile,
+                        titleColor = if (enabled == true) palette.onTileOn else palette.onTile,
+                        valueColor = if (enabled == true) palette.summaryOn else palette.summary,
+                        text = label,
+                        animate = animate,
+                    )
+                    tile.contentDescription = spec.title + ", " + label
+                }
+                render(animate = false)
+                tile.accessibilityDelegate = checkableDelegate { enabled == true }
+                if (host != null) {
+                    fun refresh() {
+                        RearNetworkClient.query(host, spec.type) { state ->
+                            if (!tile.isAttachedToWindow || host.isDestroyed) return@query
+                            enabled = state
+                            loaded = true
+                            render()
+                        }
+                    }
+                    observeNetworkState(tile, host, spec.type, ::refresh)
+                    bindTileClick(tile, host) { done ->
+                        RearNetworkClient.toggle(host, spec.type) { state ->
+                            done()
+                            if (!tile.isAttachedToWindow || host.isDestroyed) return@toggle
+                            if (state == null) showStatus(status, strings.networkFailed)
+                            else {
+                                enabled = state
+                                loaded = true
+                                render()
+                            }
+                            refresh()
+                        }
+                    }
+                }
+            }
+
             is ActionTileSpec -> {
                 var text = spec.defaultText
                 fun render(animate: Boolean = true) {
@@ -1608,6 +1742,57 @@ object SwipePanelHost {
             }
         }
         return tile
+    }
+
+    private fun observeNetworkState(tile: View, host: Activity, type: String, refresh: () -> Unit) {
+        var wifiReceiver: BroadcastReceiver? = null
+        var telephonyManager: TelephonyManager? = null
+        var telephonyCallback: TelephonyCallback? = null
+        tile.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) {
+                refresh()
+                try {
+                    when (type) {
+                        Constants.PANEL_NETWORK_WIFI -> {
+                            val receiver = object : BroadcastReceiver() {
+                                override fun onReceive(context: Context, intent: Intent) = refresh()
+                            }
+                            host.registerReceiver(receiver, IntentFilter(WifiManager.WIFI_STATE_CHANGED_ACTION))
+                            wifiReceiver = receiver
+                        }
+                        Constants.PANEL_NETWORK_MOBILE_DATA -> {
+                            val subId = SubscriptionManager.getDefaultDataSubscriptionId()
+                            if (subId == SubscriptionManager.INVALID_SUBSCRIPTION_ID) return
+                            val manager = host.getSystemService(TelephonyManager::class.java)
+                                ?.createForSubscriptionId(subId) ?: return
+                            val callback = object : TelephonyCallback(),
+                                TelephonyCallback.UserMobileDataStateListener {
+                                override fun onUserMobileDataStateChanged(enabled: Boolean) = refresh()
+                            }
+                            manager.registerTelephonyCallback(host.mainExecutor, callback)
+                            telephonyManager = manager
+                            telephonyCallback = callback
+                        }
+                    }
+                } catch (error: Throwable) {
+                    Log.w(TAG, "Rear network state observer unavailable: $type", error)
+                }
+            }
+
+            override fun onViewDetachedFromWindow(view: View) {
+                wifiReceiver?.let { receiver ->
+                    try { host.unregisterReceiver(receiver) } catch (_: Throwable) { }
+                    wifiReceiver = null
+                }
+                val manager = telephonyManager
+                val callback = telephonyCallback
+                if (manager != null && callback != null) {
+                    try { manager.unregisterTelephonyCallback(callback) } catch (_: Throwable) { }
+                }
+                telephonyManager = null
+                telephonyCallback = null
+            }
+        })
     }
 
     /**
@@ -1863,6 +2048,13 @@ object SwipePanelHost {
             fallback
         }
 
+        fun customIntervalLabel(minutes: Int): String = try {
+            moduleContext?.getString(R.string.auto_wallpaper_interval_custom_value, minutes)
+                ?: if (chinese) "自定义 · $minutes 分钟" else "Custom · $minutes minutes"
+        } catch (_: Throwable) {
+            if (chinese) "自定义 · $minutes 分钟" else "Custom · $minutes minutes"
+        }
+
         // An outdated process must be able to show this without reading the new APK's resource IDs.
         val restartRequired = get(R.string.panel_restart_required, "请重启背屏作用域", "Please restart the rear screen scope")
         val saveFailed = get(R.string.panel_save_failed, "保存失败，请在主应用中修改", "Save failed, change it in the app")
@@ -1892,7 +2084,24 @@ object SwipePanelHost {
         val castToMain = get(R.string.panel_tile_rear_cast_to_main, "拉回主屏", "Back to main")
         val tabApps = get(R.string.panel_tab_apps, "应用", "Apps")
         val tabSettings = get(R.string.panel_tab_settings, "设置", "Settings")
+        val systemSettingsTitle = get(R.string.panel_section_system_settings, "系统设置", "System settings")
+        val moduleSettingsTitle = get(R.string.panel_section_module_settings, "模块设置", "Module settings")
         val appsEmpty = get(R.string.panel_apps_empty, "没有应用", "No apps")
+        val appsFavorites = get(R.string.panel_apps_favorites, "常用应用", "Favorites")
+        val appsRecents = get(R.string.panel_apps_recents, "最近从背屏打开", "Recently opened on rear")
+        val appsAll = get(R.string.panel_apps_all, "全部应用 · 长按置顶", "All apps · hold to pin")
+        val appsPinHint = get(R.string.panel_apps_pin_hint, "长按置顶", "Hold to pin")
+        val appsUnpinHint = get(R.string.panel_apps_unpin_hint, "长按取消置顶", "Hold to unpin")
+        val appsPinned = get(R.string.panel_apps_pinned, "已置顶", "Pinned")
+        val appsUnpinned = get(R.string.panel_apps_unpinned, "已取消置顶", "Unpinned")
+        val appsPinLimit = get(R.string.panel_apps_pin_limit, "最多置顶 8 个应用", "Pin up to 8 apps")
+        val wifiTitle = get(R.string.panel_tile_wifi, "Wi-Fi", "Wi-Fi")
+        val mobileDataTitle = get(R.string.panel_tile_mobile_data, "移动数据", "Mobile data")
+        val networkOn = get(R.string.panel_network_on, "已开启", "On")
+        val networkOff = get(R.string.panel_network_off, "已关闭", "Off")
+        val networkChecking = get(R.string.panel_network_checking, "正在读取", "Checking")
+        val networkUnavailable = get(R.string.panel_network_unavailable, "不可用", "Unavailable")
+        val networkFailed = get(R.string.panel_network_failed, "网络开关切换失败", "Network toggle failed")
 
         /** 投放失败的原因（与控制中心磁贴共用同一组字符串）。 */
         fun castMessage(outcome: RearCastPolicy.Outcome): String = when (outcome) {
