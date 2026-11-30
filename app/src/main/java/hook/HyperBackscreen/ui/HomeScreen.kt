@@ -5,11 +5,9 @@ import hook.HyperBackscreen.ui.components.effect.BgEffectBackground
 import hook.HyperBackscreen.model.AutoWallpaperOrder
 import hook.HyperBackscreen.model.RearScreenOffTimeout
 import hook.HyperBackscreen.model.RearScreenSchedulePrefs
-import hook.HyperBackscreen.ui.function.FunctionGroupCounts
 import hook.HyperBackscreen.ui.function.RearMediaSwitch
 import hook.HyperBackscreen.ui.function.RearMediaSwitches
 import hook.HyperBackscreen.ui.function.countEnabledFunctions
-import hook.HyperBackscreen.ui.function.countFunctionGroups
 import hook.HyperBackscreen.ui.navigation.HomeNavigationPolicy
 import hook.HyperBackscreen.ui.navigation.HomeRoute
 import hook.HyperBackscreen.ui.components.AppDialog
@@ -102,13 +100,10 @@ import hook.HyperBackscreen.ui.recorder.RearScreenRecordPage
 import hook.HyperBackscreen.common.PackageListCodec
 import hook.HyperBackscreen.ui.config.ConfigPage
 import hook.HyperBackscreen.ui.function.FunctionPage
-import hook.HyperBackscreen.ui.function.RearDoubleTapPage
-import hook.HyperBackscreen.ui.function.RearCastPage
+import hook.HyperBackscreen.ui.function.RearContentPage
 import hook.HyperBackscreen.ui.function.RearDesktopPage
-import hook.HyperBackscreen.ui.function.RearMusicPage
-import hook.HyperBackscreen.ui.function.RearLiveUpdatePage
+import hook.HyperBackscreen.ui.function.RearWallpaperPage
 import hook.HyperBackscreen.ui.function.RearWidgetPickerPage
-import hook.HyperBackscreen.ui.function.RearWidgetsPage
 import hook.HyperBackscreen.ui.function.RearScreenTimingPage
 import hook.HyperBackscreen.ui.home.HomePage
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -349,24 +344,6 @@ internal fun HomeScreen(
         musicWidgetWhitelistActive = musicWidgetWhitelistActive,
         rearMedia = rearMedia,
     )
-    val functionGroupCounts = countFunctionGroups(
-        disableRearScreenCover = disableRearScreenCover,
-        disableDoubleTapWake = disableDoubleTapWake,
-        enableBatteryRing = enableBatteryRing,
-        batteryRingSupported = BatteryRingGeometry.isCalibratedDevice(Build.DEVICE),
-        disableLongPress = disableLongPress,
-        removeAppCardLimit = removeAppCardLimit,
-        autoWallpaperEnabled = autoWallpaperInterval != 0,
-        rearScreenOffTimeoutActive = rearScreenOffTimeout != RearScreenOffTimeout.SYSTEM
-                || rearScreenSchedule.enabled,
-        keepRearScreenOnInGame = keepRearScreenOnInGame,
-        fixRearScreenApply = fixRearScreenApply,
-        faceEnrollmentCompat = faceEnrollmentCompat,
-        removeWallpaperLimit = removeWallpaperLimit,
-        doubleTapSleepFilterActive = doubleTapSleepFilterActive,
-        musicWidgetWhitelistActive = musicWidgetWhitelistActive,
-        rearMedia = rearMedia,
-    )
     var selected by rememberSaveable { mutableStateOf(HomeNavigationPolicy.Tab.HOME) }
     val backStack = rememberNavBackStack<HomeRoute>(HomeRoute.Main)
     val homeListState = rememberLazyListState()
@@ -483,15 +460,30 @@ internal fun HomeScreen(
                         onLayoutCommit = onBatteryLayoutChange,
                         onBack = { navigateBackFrom(page) }
                     )
-                    HomeRoute.RearScreenTiming -> RearScreenTimingPage(
+                    HomeRoute.RearDoubleTap, HomeRoute.RearScreenTiming -> RearScreenTimingPage(
                         rearScreenOffTimeout = rearScreenOffTimeout,
                         rearScreenSchedule = rearScreenSchedule,
                         keepRearScreenOnInGame = keepRearScreenOnInGame,
-                        autoWallpaperInterval = autoWallpaperInterval,
-                        autoWallpaperOrder = autoWallpaperOrder,
+                        wakePackages = doubleTapWakeDisabledPackages,
+                        sleepPackages = doubleTapSleepDisabledPackages,
                         onRearScreenOffTimeoutChange = onRearScreenOffTimeoutChange,
                         onRearScreenScheduleChange = onRearScreenScheduleChange,
                         onKeepRearScreenOnInGameChange = onKeepRearScreenOnInGameChange,
+                        onWakeAppsClick = { openDetail(page, HomeRoute.AppPicker) },
+                        onSleepAppsClick = { openDetail(page, HomeRoute.DoubleTapSleepAppPicker) },
+                        onBack = { navigateBackFrom(page) }
+                    )
+                    HomeRoute.RearWallpaper -> RearWallpaperPage(
+                        disableLongPress = disableLongPress,
+                        onDisableLongPressChange = onDisableLongPressChange,
+                        removeWallpaperLimit = removeWallpaperLimit,
+                        onRemoveWallpaperLimitChange = onRemoveWallpaperLimitChange,
+                        fixRearScreenApply = fixRearScreenApply,
+                        onFixRearScreenApplyChange = onFixRearScreenApplyChange,
+                        rearMedia = rearMedia,
+                        onRearMediaChange = onRearMediaChange,
+                        autoWallpaperInterval = autoWallpaperInterval,
+                        autoWallpaperOrder = autoWallpaperOrder,
                         onAutoWallpaperIntervalChange = onAutoWallpaperIntervalChange,
                         onAutoWallpaperOrderChange = onAutoWallpaperOrderChange,
                         onBack = { navigateBackFrom(page) }
@@ -503,13 +495,6 @@ internal fun HomeScreen(
                         onBack = { navigateBackFrom(page) }
                     )
                     HomeRoute.VersionHistory -> VersionHistoryPage(onBack = { navigateBackFrom(page) })
-                    HomeRoute.RearDoubleTap -> RearDoubleTapPage(
-                        doubleTapWakeDisabledPackages = doubleTapWakeDisabledPackages,
-                        doubleTapSleepDisabledPackages = doubleTapSleepDisabledPackages,
-                        onWakeAppsClick = { openDetail(page, HomeRoute.AppPicker) },
-                        onSleepAppsClick = { openDetail(page, HomeRoute.DoubleTapSleepAppPicker) },
-                        onBack = { navigateBackFrom(page) }
-                    )
                     HomeRoute.DoubleTapSleepAppPicker -> AppPickerPage(
                         selectedPackages = doubleTapSleepDisabledPackages,
                         onSelectedPackagesChange = onDoubleTapSleepDisabledPackagesChange,
@@ -522,23 +507,24 @@ internal fun HomeScreen(
                         onBack = { navigateBackFrom(page) },
                         titleRes = R.string.music_widget_whitelist_title
                     )
-                    HomeRoute.RearMusic -> RearMusicPage(
+                    HomeRoute.RearMusic, HomeRoute.RearWidgets, HomeRoute.RearLiveUpdate,
+                    HomeRoute.RearContent -> RearContentPage(
+                        removeAppCardLimit = removeAppCardLimit,
+                        onRemoveAppCardLimitChange = onRemoveAppCardLimitChange,
+                        disableRearScreenCover = disableRearScreenCover,
+                        onDisableRearScreenCoverChange = onDisableRearScreenCoverChange,
+                        faceEnrollmentCompat = faceEnrollmentCompat,
+                        onFaceEnrollmentCompatChange = onFaceEnrollmentCompatChange,
+                        onAddWidget = { openDetail(page, HomeRoute.RearWidgetPicker) },
                         musicWidgetWhitelistPackages = musicWidgetWhitelistPackages,
                         rearMedia = rearMedia,
                         onRearMediaChange = onRearMediaChange,
                         onWhitelistClick = { openDetail(page, HomeRoute.MusicWhitelistAppPicker) },
                         onBack = { navigateBackFrom(page) }
                     )
-                    HomeRoute.RearLiveUpdate -> RearLiveUpdatePage(onBack = { navigateBackFrom(page) })
                     HomeRoute.RearScreenRecord -> RearScreenRecordPage(onBack = { navigateBackFrom(page) })
-                    HomeRoute.RearDesktop -> RearDesktopPage(onBack = { navigateBackFrom(page) })
-                    HomeRoute.RearWidgets -> RearWidgetsPage(
-                        onAddClick = { openDetail(page, HomeRoute.RearWidgetPicker) },
-                        onBack = { navigateBackFrom(page) }
-                    )
                     HomeRoute.RearWidgetPicker -> RearWidgetPickerPage(onBack = { navigateBackFrom(page) })
-                    // 功能页已不放入口；路由只追加不删，保留它让旧版本保存的返回栈仍能恢复到这一页。
-                    HomeRoute.RearCast -> RearCastPage(
+                    HomeRoute.RearCast, HomeRoute.RearDesktop -> RearDesktopPage(
                         onRearScreenTimingClick = { openDetail(page, HomeRoute.RearScreenTiming) },
                         onBack = { navigateBackFrom(page) }
                     )
@@ -546,55 +532,21 @@ internal fun HomeScreen(
                         enable18ProFeatures = enable18ProFeatures,
                         onEnable18ProFeaturesChange = onEnable18ProFeaturesChange,
                         enabledFunctionCount = enabledFunctionCount,
-                        functionGroupCounts = functionGroupCounts,
+                        onFunctionOpen = { openDetail(page, it) },
                         selected = selected,
                         homeListState = homeListState,
                         functionListState = functionListState,
                         aboutListState = aboutListState,
                         onSelectedChange = { selected = it },
-                        disableLongPress = disableLongPress,
-                        removeWallpaperLimit = removeWallpaperLimit,
-                        removeAppCardLimit = removeAppCardLimit,
-                        fixRearScreenApply = fixRearScreenApply,
-                        faceEnrollmentCompat = faceEnrollmentCompat,
                         bottomBarStyle = bottomBarStyle,
                         bottomBarBlur = bottomBarBlur,
                         showFunctionCount = showFunctionCount,
-                        appLanguage = appLanguage,
-                        disableRearScreenCover = disableRearScreenCover,
-                        doubleTapWakeDisabledPackages = doubleTapWakeDisabledPackages,
-                        doubleTapSleepDisabledPackages = doubleTapSleepDisabledPackages,
-                        musicWidgetWhitelistPackages = musicWidgetWhitelistPackages,
-                        launcherIconHidden = launcherIconHidden,
                         moduleActivated = moduleActivated,
-                        onDisableLongPressChange = onDisableLongPressChange,
-                        onRemoveWallpaperLimitChange = onRemoveWallpaperLimitChange,
-                        onRemoveAppCardLimitChange = onRemoveAppCardLimitChange,
-                        onFixRearScreenApplyChange = onFixRearScreenApplyChange,
-                        onFaceEnrollmentCompatChange = onFaceEnrollmentCompatChange,
-                        onBottomBarBlurChange = onBottomBarBlurChange,
-                        onAppLanguageChange = onAppLanguageChange,
-                        onDisableRearScreenCoverChange = onDisableRearScreenCoverChange,
-                        onLauncherIconHiddenChange = onLauncherIconHiddenChange,
                         onSettingsClick = { openDetail(page, HomeRoute.Settings) },
-                        onRearDoubleTapClick = { openDetail(page, HomeRoute.RearDoubleTap) },
-                        onRearMusicClick = { openDetail(page, HomeRoute.RearMusic) },
-                        onRearLiveUpdateClick = { openDetail(page, HomeRoute.RearLiveUpdate) },
-                        onRearWidgetsClick = { openDetail(page, HomeRoute.RearWidgets) },
-                        onRearScreenRecordClick = { openDetail(page, HomeRoute.RearScreenRecord) },
-                        onRearDesktopClick = { openDetail(page, HomeRoute.RearDesktop) },
                         onLicenseClick = { openDetail(page, HomeRoute.License) },
                         onDonateClick = { openDetail(page, HomeRoute.Donate) },
                         onAppUpdateClick = { openDetail(page, HomeRoute.AppUpdate) },
                         onRestartScopes = onRestartScopes,
-                        themeSettingsShortcut = themeSettingsShortcut,
-                        onThemeSettingsShortcutChange = onThemeSettingsShortcutChange,
-                        settingsEntry = settingsEntry,
-                        onSettingsEntryChange = onSettingsEntryChange,
-                        onBatteryColorClick = { openDetail(page, HomeRoute.BatteryColor) },
-                        onRearScreenTimingClick = { openDetail(page, HomeRoute.RearScreenTiming) },
-                        rearMedia = rearMedia,
-                        onRearMediaChange = onRearMediaChange,
                     )
                 }
             }
@@ -664,43 +616,18 @@ private val AboutBgFadeDistance = 240.dp
 
 @Composable
 private fun MainTabPage(
-    functionGroupCounts: FunctionGroupCounts,
+    onFunctionOpen: (HomeRoute) -> Unit,
     enable18ProFeatures: Boolean,
     onEnable18ProFeaturesChange: (Boolean) -> Unit,
     tab: HomeNavigationPolicy.Tab,
     isCurrentPage: Boolean,
     listState: LazyListState,
     moduleActivated: ActivationState,
-    disableLongPress: Boolean,
-    removeWallpaperLimit: Boolean,
-    removeAppCardLimit: Boolean,
-    fixRearScreenApply: Boolean,
-    faceEnrollmentCompat: Boolean,
-    disableRearScreenCover: Boolean,
-    doubleTapWakeDisabledPackages: String,
-    doubleTapSleepDisabledPackages: String,
-    musicWidgetWhitelistPackages: String,
     onDonateClick: () -> Unit,
-    onDisableLongPressChange: (Boolean) -> Unit,
-    onRemoveWallpaperLimitChange: (Boolean) -> Unit,
-    onRemoveAppCardLimitChange: (Boolean) -> Unit,
-    onFixRearScreenApplyChange: (Boolean) -> Unit,
-    onFaceEnrollmentCompatChange: (Boolean) -> Unit,
-    onDisableRearScreenCoverChange: (Boolean) -> Unit,
-    onRearDoubleTapClick: () -> Unit,
-    onRearMusicClick: () -> Unit,
-    onRearLiveUpdateClick: () -> Unit,
-    onRearWidgetsClick: () -> Unit,
-    onRearScreenRecordClick: () -> Unit,
-    onRearDesktopClick: () -> Unit,
-    onBatteryColorClick: () -> Unit,
-    onRearScreenTimingClick: () -> Unit,
     onLicenseClick: () -> Unit,
     onAppUpdateClick: () -> Unit,
     onRestartClick: () -> Unit,
     onSettingsClick: () -> Unit,
-    rearMedia: RearMediaSwitches,
-    onRearMediaChange: (RearMediaSwitch, Boolean) -> Unit,
 ) {
     val scrollBehavior = rememberPageScrollBehavior(listState)
     val isContentScrolled by rememberContentScrolled(scrollBehavior, listState)
@@ -795,34 +722,9 @@ private fun MainTabPage(
                     }
                     HomeNavigationPolicy.Tab.FUNCTION -> item {
                         FunctionPage(
-                            groupCounts = functionGroupCounts,
+                            onOpen = onFunctionOpen,
                             enable18ProFeatures = enable18ProFeatures,
                             onEnable18ProFeaturesChange = onEnable18ProFeaturesChange,
-                            disableLongPress = disableLongPress,
-                            removeWallpaperLimit = removeWallpaperLimit,
-                            removeAppCardLimit = removeAppCardLimit,
-                            fixRearScreenApply = fixRearScreenApply,
-                            faceEnrollmentCompat = faceEnrollmentCompat,
-                            disableRearScreenCover = disableRearScreenCover,
-                            doubleTapWakeDisabledPackages = doubleTapWakeDisabledPackages,
-                            doubleTapSleepDisabledPackages = doubleTapSleepDisabledPackages,
-                            musicWidgetWhitelistPackages = musicWidgetWhitelistPackages,
-                            onDisableLongPressChange = onDisableLongPressChange,
-                            onRemoveWallpaperLimitChange = onRemoveWallpaperLimitChange,
-                            onRemoveAppCardLimitChange = onRemoveAppCardLimitChange,
-                            onFixRearScreenApplyChange = onFixRearScreenApplyChange,
-                            onFaceEnrollmentCompatChange = onFaceEnrollmentCompatChange,
-                            onDisableRearScreenCoverChange = onDisableRearScreenCoverChange,
-                            onRearDoubleTapClick = onRearDoubleTapClick,
-                            onRearMusicClick = onRearMusicClick,
-                            onRearLiveUpdateClick = onRearLiveUpdateClick,
-                            onRearWidgetsClick = onRearWidgetsClick,
-                            onRearScreenRecordClick = onRearScreenRecordClick,
-                            onRearDesktopClick = onRearDesktopClick,
-                            onBatteryColorClick = onBatteryColorClick,
-                            onRearScreenTimingClick = onRearScreenTimingClick,
-                            rearMedia = rearMedia,
-                            onRearMediaChange = onRearMediaChange,
                         )
                     }
                     HomeNavigationPolicy.Tab.ABOUT -> item {
@@ -850,55 +752,21 @@ private fun MainContent(
     enable18ProFeatures: Boolean,
     onEnable18ProFeaturesChange: (Boolean) -> Unit,
     enabledFunctionCount: Int,
-    functionGroupCounts: FunctionGroupCounts,
+    onFunctionOpen: (HomeRoute) -> Unit,
     selected: HomeNavigationPolicy.Tab,
     homeListState: LazyListState,
     functionListState: LazyListState,
     aboutListState: LazyListState,
     onSelectedChange: (HomeNavigationPolicy.Tab) -> Unit,
-    disableLongPress: Boolean,
-    removeWallpaperLimit: Boolean,
-    removeAppCardLimit: Boolean,
-    fixRearScreenApply: Boolean,
-    faceEnrollmentCompat: Boolean,
     bottomBarStyle: BottomBarStyle,
     bottomBarBlur: Boolean,
     showFunctionCount: Boolean,
-    appLanguage: AppLanguage,
-    disableRearScreenCover: Boolean,
-    doubleTapWakeDisabledPackages: String,
-    doubleTapSleepDisabledPackages: String,
-    musicWidgetWhitelistPackages: String,
-    launcherIconHidden: Boolean,
     moduleActivated: ActivationState,
-    onDisableLongPressChange: (Boolean) -> Unit,
-    onRemoveWallpaperLimitChange: (Boolean) -> Unit,
-    onRemoveAppCardLimitChange: (Boolean) -> Unit,
-    onFixRearScreenApplyChange: (Boolean) -> Unit,
-    onFaceEnrollmentCompatChange: (Boolean) -> Unit,
-    onBottomBarBlurChange: (Boolean) -> Unit,
-    onAppLanguageChange: (AppLanguage) -> Unit,
-    onDisableRearScreenCoverChange: (Boolean) -> Unit,
-    onLauncherIconHiddenChange: (Boolean) -> Unit,
     onSettingsClick: () -> Unit,
-    onRearDoubleTapClick: () -> Unit,
-    onRearMusicClick: () -> Unit,
-    onRearLiveUpdateClick: () -> Unit,
-    onRearWidgetsClick: () -> Unit,
-    onRearScreenRecordClick: () -> Unit,
-    onRearDesktopClick: () -> Unit,
     onLicenseClick: () -> Unit,
     onDonateClick: () -> Unit,
     onAppUpdateClick: () -> Unit,
     onRestartScopes: (List<String>) -> Unit,
-    themeSettingsShortcut: Boolean,
-    onThemeSettingsShortcutChange: (Boolean) -> Unit,
-    settingsEntry: String,
-    onSettingsEntryChange: (String) -> Unit,
-    onBatteryColorClick: () -> Unit,
-    onRearScreenTimingClick: () -> Unit,
-    rearMedia: RearMediaSwitches,
-    onRearMediaChange: (RearMediaSwitch, Boolean) -> Unit,
 ) {
     val surfaceColor = MiuixTheme.colorScheme.surface
     val bottomBarBackdrop = rememberLayerBackdrop {
@@ -965,7 +833,7 @@ private fun MainContent(
         ) { page ->
             val tab = navItems[page].tab
             MainTabPage(
-                functionGroupCounts = functionGroupCounts,
+                onFunctionOpen = onFunctionOpen,
                 enable18ProFeatures = enable18ProFeatures,
                 onEnable18ProFeaturesChange = onEnable18ProFeaturesChange,
                 tab = tab,
@@ -976,36 +844,11 @@ private fun MainContent(
                     HomeNavigationPolicy.Tab.ABOUT -> aboutListState
                 },
                 moduleActivated = moduleActivated,
-                disableLongPress = disableLongPress,
-                removeWallpaperLimit = removeWallpaperLimit,
-                removeAppCardLimit = removeAppCardLimit,
-                fixRearScreenApply = fixRearScreenApply,
-                faceEnrollmentCompat = faceEnrollmentCompat,
-                disableRearScreenCover = disableRearScreenCover,
-                doubleTapWakeDisabledPackages = doubleTapWakeDisabledPackages,
-                doubleTapSleepDisabledPackages = doubleTapSleepDisabledPackages,
-                musicWidgetWhitelistPackages = musicWidgetWhitelistPackages,
                 onDonateClick = onDonateClick,
-                onDisableLongPressChange = onDisableLongPressChange,
-                onRemoveWallpaperLimitChange = onRemoveWallpaperLimitChange,
-                onRemoveAppCardLimitChange = onRemoveAppCardLimitChange,
-                onFixRearScreenApplyChange = onFixRearScreenApplyChange,
-                onFaceEnrollmentCompatChange = onFaceEnrollmentCompatChange,
-                onDisableRearScreenCoverChange = onDisableRearScreenCoverChange,
-                onRearDoubleTapClick = onRearDoubleTapClick,
-                onRearMusicClick = onRearMusicClick,
-                onRearLiveUpdateClick = onRearLiveUpdateClick,
-                onRearWidgetsClick = onRearWidgetsClick,
-                onRearScreenRecordClick = onRearScreenRecordClick,
-                onRearDesktopClick = onRearDesktopClick,
-                onBatteryColorClick = onBatteryColorClick,
-                onRearScreenTimingClick = onRearScreenTimingClick,
                 onLicenseClick = onLicenseClick,
                 onAppUpdateClick = onAppUpdateClick,
                 onRestartClick = { showRestartDialog = true },
                 onSettingsClick = onSettingsClick,
-                rearMedia = rearMedia,
-                onRearMediaChange = onRearMediaChange,
             )
         }
 

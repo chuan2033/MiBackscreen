@@ -23,7 +23,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
@@ -161,16 +160,6 @@ private fun filterOptions(options: List<WidgetOption>, query: String): List<Widg
     }
 }
 
-/** 功能页入口的摘要。 */
-@Composable
-internal fun rearWidgetsEntrySummary(): String {
-    val context = LocalContext.current
-    val selected by remember(context) { RearWidgetSelection.flow(context) }.collectAsState()
-    val count = selected.orEmpty().size
-    return if (count == 0) stringResource(R.string.rear_widgets_summary_none)
-    else pluralStringResource(R.plurals.rear_widgets_summary_count, count, count)
-}
-
 @Composable
 private fun WidgetPreview(bitmap: ImageBitmap?) {
     if (bitmap == null) return
@@ -181,9 +170,8 @@ private fun WidgetPreview(bitmap: ImageBitmap?) {
     )
 }
 
-/** 「背屏小部件」二级页：已添加的小部件（可移除）+ 添加入口。 */
 @Composable
-internal fun RearWidgetsPage(onAddClick: () -> Unit, onBack: () -> Unit) {
+internal fun RearWidgetSettings(onAddClick: () -> Unit) {
     val context = LocalContext.current
     val selected by remember(context) { RearWidgetSelection.flow(context) }.collectAsState()
     val current = selected.orEmpty()
@@ -194,57 +182,53 @@ internal fun RearWidgetsPage(onAddClick: () -> Unit, onBack: () -> Unit) {
                 .associateBy { it.component.flattenToString() }
         }
     }
-    DetailPageScaffold(title = stringResource(R.string.rear_widgets_title), onBack = onBack, topSpacing = 0.dp) {
-        item(key = "added") {
-            SmallTitle(
-                text = stringResource(R.string.rear_widgets_section_added),
-                insideMargin = PaddingValues(16.dp, 8.dp)
-            )
-            CardBlock(pressFeedbackType = PressFeedbackType.None) {
-                if (current.isEmpty()) {
-                    BasicComponent(summary = stringResource(R.string.rear_widgets_empty))
-                }
-                current.forEach { flat ->
-                    val option = options?.get(flat)
-                    BasicComponent(
-                        title = option?.label ?: flat.substringAfterLast('.'),
-                        summary = option?.let { sizeSummary(it) }
-                            ?: if (options != null) stringResource(R.string.rear_widgets_uninstalled) else null,
-                        startAction = { WidgetPreview(option?.preview) },
-                        endActions = {
-                            val buttonBackdrop = rememberLayerBackdrop()
-                            Box {
-                                Box(
-                                    Modifier.matchParentSize()
-                                        .layerBackdrop(buttonBackdrop)
-                                        .background(MiuixTheme.colorScheme.surfaceContainer)
-                                )
-                                GlassIconButton(
-                                    onClick = { RearWidgetSelection.remove(context, flat) },
-                                    backdrop = buttonBackdrop,
-                                ) {
-                                    Icon(
-                                        imageVector = MiuixIcons.Glass.Delete,
-                                        contentDescription = stringResource(R.string.rear_widgets_remove),
-                                        tint = MiuixTheme.colorScheme.onSurfaceVariantActions
-                                    )
-                                }
-                            }
-                        }
-                    )
-                }
-                if (current.size < RearWidgetList.MAX_WIDGETS) {
-                    ArrowPreference(
-                        title = stringResource(R.string.rear_widgets_add),
-                        onClick = onAddClick
-                    )
-                }
-            }
+    SmallTitle(
+        text = stringResource(R.string.rear_widgets_title),
+        insideMargin = PaddingValues(16.dp, 8.dp)
+    )
+    CardBlock(pressFeedbackType = PressFeedbackType.None) {
+        if (current.isEmpty()) {
+            BasicComponent(summary = stringResource(R.string.rear_widgets_empty))
+        }
+        current.forEach { flat ->
+            val option = options?.get(flat)
             BasicComponent(
-                summary = stringResource(R.string.rear_widgets_hint, RearWidgetList.MAX_WIDGETS)
+                title = option?.label ?: flat.substringAfterLast('.'),
+                summary = option?.let { sizeSummary(it) }
+                    ?: if (options != null) stringResource(R.string.rear_widgets_uninstalled) else null,
+                startAction = { WidgetPreview(option?.preview) },
+                endActions = {
+                    val buttonBackdrop = rememberLayerBackdrop()
+                    Box {
+                        Box(
+                            Modifier.matchParentSize()
+                                .layerBackdrop(buttonBackdrop)
+                                .background(MiuixTheme.colorScheme.surfaceContainer)
+                        )
+                        GlassIconButton(
+                            onClick = { RearWidgetSelection.remove(context, flat) },
+                            backdrop = buttonBackdrop,
+                        ) {
+                            Icon(
+                                imageVector = MiuixIcons.Glass.Delete,
+                                contentDescription = stringResource(R.string.rear_widgets_remove),
+                                tint = MiuixTheme.colorScheme.onSurfaceVariantActions
+                            )
+                        }
+                    }
+                }
+            )
+        }
+        if (current.size < RearWidgetList.MAX_WIDGETS) {
+            ArrowPreference(
+                title = stringResource(R.string.rear_widgets_add),
+                onClick = onAddClick
             )
         }
     }
+    BasicComponent(
+        summary = stringResource(R.string.rear_widgets_hint, RearWidgetList.MAX_WIDGETS)
+    )
 }
 
 @Composable

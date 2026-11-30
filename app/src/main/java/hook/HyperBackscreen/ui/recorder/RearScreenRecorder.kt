@@ -2,7 +2,6 @@ package hook.HyperBackscreen.ui.recorder
 
 import android.content.ContentValues
 import android.content.Context
-import android.net.Uri
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
@@ -13,32 +12,36 @@ import android.widget.Toast
 import androidx.annotation.StringRes
 import hook.HyperBackscreen.R
 import hook.HyperBackscreen.common.Constants
+import java.io.File
+import java.util.UUID
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.withContext
 
 /** 录屏状态；[Recording.startedAtElapsed] 用 elapsedRealtime，界面据此算计时。 */
 internal sealed interface RearRecorderState {
     data object Idle : RearRecorderState
     data object Starting : RearRecorderState
-    data class Recording(val startedAtElapsed: Long) : RearRecorderState
-    data object Saving : RearRecorderState
+    data class Recording(val segmentStartMs: Long, val previousMs: Long) : RearRecorderState {
+        val startedAtElapsed get() = segmentStartMs - previousMs
+
+        fun elapsedAt(now: Long) = (now - startedAtElapsed).coerceIn(previousMs, RearScreenRecorder.LIMIT_MS)
+    }
+    data object Pausing : RearRecorderState
+    data class Paused(val durationMs: Long) : RearRecorderState
+    data object Stopping : RearRecorderState
 }
 
 /** 一次录制的结果，界面收到后弹提示；没有界面在听时改用 Toast。 */
@@ -48,23 +51,16 @@ internal sealed interface RearRecorderEvent {
 }
 
 /**
- * 背屏录屏（root）。
- *
- * 流程：解析背屏 display id → 一个 root shell 里先唤醒背屏，再 `exec screenrecord` 录到
- * /data/local/tmp 下的临时文件，同一个 shell 后台每 [WAKE_INTERVAL_SECONDS] 秒唤醒一次背屏保持亮屏
- * （背屏默认 10 秒熄屏）→ 停止时向 screenrecord 发 SIGINT，让它正常写完 MP4 尾部 →
- * 用 `cat` 把文件流式写进 MediaStore（Movies/MiBackscreen）→ 删除临时文件。
- *
- * 单例：录制跨越页面重组，停止 / 保存在自己的作用域里跑完，页面销毁也不会被打断。
+ * 每次暂停结束一个 MP4 片段，继续录制时创建新片段，结束时统一写入相册。
  */
 internal object RearScreenRecorder {
     private const val TAG = Constants.LOG_TAG + ":RearRecorder"
-
     const val MAX_DURATION_SECONDS = RearRecordScripts.MAX_DURATION_SECONDS
-    private const val TEMP_FILE = RearRecordScripts.TEMP_FILE
-    /** 小于这个字节数视为没录到画面（例如背屏全程没亮），不往相册里存。 */
-    private const val MIN_VALID_BYTES = 4096L
-
+    const val LIMIT_MS = MAX_DURATION_SECONDS * 1000
+    private val controls = Executors.newSingleThreadExecutor()
+    private val exports = RecordingExportQueue(Executors.newSingleThreadExecutor())
+    val pendingExports: StateFlow<Int> = exports.pending
+    private var cleanedStagingDirectory = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
@@ -76,69 +72,96 @@ internal object RearScreenRecorder {
 
     @Volatile private var cachedIds: RearDisplayIds? = null
     @Volatile private var session: Session? = null
-    /** 启动过程中收到停止请求（例如刚点开始就切后台）：启动完成后立刻结束。 */
-    private val stopRequested = AtomicBoolean(false)
+    val sessionId: String? get() = session?.id
 
-    private class Session(
-        val process: Process,
-        val pid: Int,
-        val stderrTail: StringBuilder,
-    ) {
-        val finishing = AtomicBoolean(false)
-        var autoStopJob: Job? = null
-        var exitWatchJob: Job? = null
+    private class Session {
+        val id = UUID.randomUUID().toString()
+        val segments = mutableListOf<RecordedSegment>()
+        val durationMs get() = segments.sumOf { it.durationMs }
+        var active: Segment? = null
+        var watcher: Job? = null
+        var wasPaused = false
     }
 
+    private class Segment(val process: Process, val pid: Int, val file: File, val clock: RearRecorderState.Recording)
+
+    @Synchronized
     fun start(context: Context) {
-        val appContext = context.applicationContext
-        if (!mutableState.compareAndSet(RearRecorderState.Idle, RearRecorderState.Starting)) return
-        stopRequested.set(false)
-        scope.launch {
-            val failure = runCatching { startSession() }.getOrElse { error ->
-                Log.w(TAG, "Start failed", error)
-                R.string.rear_record_failed_start
+        if (mutableState.value != RearRecorderState.Idle) return
+        val current = Session()
+        session = current
+        mutableState.value = RearRecorderState.Starting
+        val app = context.applicationContext
+        controls.execute { startSegment(app, current) }
+    }
+
+    private fun command(block: (Session) -> Unit) {
+        val target = session ?: return
+        controls.execute { if (session === target) block(target) }
+    }
+
+    fun pause(context: Context) = command { current ->
+        if (mutableState.value !is RearRecorderState.Recording) return@command
+        mutableState.value = RearRecorderState.Pausing
+        try {
+            closeSegment(current)
+            if (current.durationMs >= LIMIT_MS) finish(context.applicationContext, current)
+            else {
+                current.wasPaused = true
+                mutableState.value = RearRecorderState.Paused(current.durationMs)
             }
-            if (failure != null) {
-                mutableState.value = RearRecorderState.Idle
-                emit(appContext, RearRecorderEvent.Failed(failure))
-                return@launch
-            }
-            val current = session ?: return@launch
-            current.autoStopJob = scope.launch {
-                delay(TimeUnit.SECONDS.toMillis(MAX_DURATION_SECONDS))
-                finish(appContext, current)
-            }
-            // screenrecord 自己到时退出、或被系统杀掉时也走同一条收尾流程。
-            current.exitWatchJob = scope.launch {
-                runInterruptible { current.process.waitFor() }
-                finish(appContext, current)
-            }
-            if (stopRequested.get()) finish(appContext, current)
+        } catch (error: Exception) {
+            Log.w(TAG, "Cannot close recording segment", error)
+            finish(context.applicationContext, current)
         }
     }
 
-    /** 停止并保存；没在录就什么也不做。页面销毁、切后台、点停止都调它。 */
-    fun stop(context: Context) {
-        val appContext = context.applicationContext
-        val current = session
-        if (current == null) {
-            if (mutableState.value == RearRecorderState.Starting) stopRequested.set(true)
-            return
-        }
-        scope.launch { finish(appContext, current) }
+    fun resume(context: Context) = command { current ->
+        if (mutableState.value !is RearRecorderState.Paused) return@command
+        mutableState.value = RearRecorderState.Starting
+        startSegment(context.applicationContext, current)
     }
 
-    /** 启动录制；成功返回 null 并设置 [session]，失败返回提示文案。 */
-    private fun startSession(): Int? {
+    fun stop(context: Context) = command { current -> finish(context.applicationContext, current) }
+
+    private fun startSegment(context: Context, current: Session) {
+        val result = try {
+            val dir = File(context.cacheDir, "rear-record")
+            check(dir.isDirectory || dir.mkdir())
+            // 仅在进程首次录制时清理遗留片段，后续片段由各自的保存任务清理。
+            if (!cleanedStagingDirectory) {
+                dir.listFiles()?.filter { it.name.startsWith("clip-") && it.extension == "mp4" }
+                    ?.forEach { it.delete() }
+                cleanedStagingDirectory = true
+            }
+            val file = File.createTempFile("clip-", ".mp4", dir)
+            try {
+                launchSegment(context, current, file)
+            } finally {
+                if (current.active == null) file.delete()
+            }
+        } catch (error: Exception) {
+            Log.w(TAG, "Start failed", error)
+            R.string.rear_record_failed_start
+        }
+        if (result != null) {
+            if (current.segments.isEmpty()) releaseRecording()
+            else mutableState.value = RearRecorderState.Paused(current.durationMs)
+            emit(context, RearRecorderEvent.Failed(result))
+        }
+    }
+
+    private fun launchSegment(context: Context, current: Session, file: File): Int? {
         val ids = cachedIds ?: when (val resolved = resolveDisplayIds()) {
             is Resolution.Resolved -> resolved.ids.also { cachedIds = it }
             Resolution.NoRoot -> return R.string.rear_record_failed_no_root
             Resolution.NotFound -> return R.string.rear_record_failed_display
         }
+        val remaining = LIMIT_MS - current.durationMs
         val process = try {
-            RootShell.start(RearRecordScripts.record(ids))
+            RootShell.start(RearRecordScripts.record(ids, file, (remaining + 999) / 1000))
         } catch (error: Exception) {
-            Log.w(TAG, "su unavailable", error)
+            Log.w(TAG, "Cannot launch screenrecord", error)
             return R.string.rear_record_failed_no_root
         }
         val stderrTail = StringBuilder()
@@ -178,110 +201,118 @@ internal object RearScreenRecorder {
             return R.string.rear_record_failed_start
         }
         // screenrecord 参数不对（例如 display id 失效）会立刻退出：等一下再确认还活着。
-        if (process.waitFor(1500, TimeUnit.MILLISECONDS)) {
+        val startMs = SystemClock.elapsedRealtime()
+        if (process.waitFor(minOf(400L, remaining), TimeUnit.MILLISECONDS) && file.length() == 0L) {
             Log.w(TAG, "screenrecord exited early: ${synchronized(stderrTail) { stderrTail.toString() }}")
             cachedIds = null
             return R.string.rear_record_failed_start
         }
-        session = Session(process, pid, stderrTail)
-        mutableState.value = RearRecorderState.Recording(SystemClock.elapsedRealtime())
+        val clock = RearRecorderState.Recording(startMs, current.durationMs)
+        val segment = Segment(process, pid, file, clock)
+        current.active = segment
+        mutableState.value = clock
+        current.watcher = scope.launch {
+            runInterruptible {
+                process.waitFor(LIMIT_MS - clock.elapsedAt(SystemClock.elapsedRealtime()), TimeUnit.MILLISECONDS)
+            }
+            controls.execute {
+                if (session === current && current.active === segment) finish(context, current)
+            }
+        }
         return null
     }
 
-    private suspend fun finish(context: Context, current: Session) {
-        if (!current.finishing.compareAndSet(false, true)) return
-        // 收尾可能由自动停止 / 退出监听协程自己发起，下面会取消它们：整段放进 NonCancellable，
-        // 保证 SIGINT、保存、清理一定跑完。
-        withContext(NonCancellable) { finishLocked(context, current) }
-    }
-
-    private suspend fun finishLocked(context: Context, current: Session) {
-        mutableState.value = RearRecorderState.Saving
-        current.autoStopJob?.cancel()
+    private fun closeSegment(current: Session) {
+        val segment = current.active ?: return
+        current.active = null
+        val duration = (segment.clock.elapsedAt(SystemClock.elapsedRealtime()) - segment.clock.previousMs).coerceAtLeast(1)
+        current.watcher?.cancel()
         try {
-            stopProcess(current)
-            emit(context, saveToGallery(context))
-        } catch (error: Throwable) {
-            Log.w(TAG, "Finish failed", error)
-            emit(context, RearRecorderEvent.Failed(R.string.rear_record_failed_save))
-        } finally {
-            current.exitWatchJob?.cancel()
-            if (current.process.isAlive) current.process.destroyForcibly()
-            RootShell.run("rm -f $TEMP_FILE\n", 10)
-            if (session === current) session = null
-            mutableState.value = RearRecorderState.Idle
+            stopProcess(segment)
+            check(segment.file.length() > 0L)
+            current.segments += RecordedSegment(segment.file, duration)
+        } catch (error: Exception) {
+            segment.file.delete()
+            throw error
         }
     }
 
-    /**
-     * 先发 SIGINT（screenrecord 收到后会写完 moov 再退出，文件才能播放）；
-     * 超时才依次升级到 SIGTERM / SIGKILL。kill 前确认 pid 仍是 screenrecord，防止 pid 被复用误杀。
-     */
-    private suspend fun stopProcess(current: Session) {
-        val process = current.process
+    private fun finish(context: Context, current: Session) {
+        mutableState.value = RearRecorderState.Stopping
+        try {
+            closeSegment(current)
+        } catch (error: Exception) {
+            Log.w(TAG, "Cannot finish recording", error)
+            if (current.segments.isEmpty()) {
+                releaseRecording()
+                emit(context, RearRecorderEvent.Failed(R.string.rear_record_failed_save))
+                return
+            }
+        }
+        val segments = current.segments.toList()
+        val wasPaused = current.wasPaused
+        exports.submit {
+            try {
+                emit(context, saveToGallery(context, segments, wasPaused))
+            } catch (error: Exception) {
+                Log.w(TAG, "Cannot publish recording id=${current.id}", error)
+                emit(context, RearRecorderEvent.Failed(R.string.rear_record_failed_save))
+            } finally {
+                segments.forEach { it.file.delete() }
+            }
+        }
+        releaseRecording()
+        Log.i(TAG, "Capture closed id=${current.id}, ready for next recording")
+    }
+
+    private fun releaseRecording() {
+        session = null
+        mutableState.value = RearRecorderState.Idle
+    }
+
+    private fun stopProcess(segment: Segment) {
+        val process = segment.process
         if (!process.isAlive) return
         for ((signal, waitSeconds) in listOf("INT" to 15L, "TERM" to 3L, "KILL" to 2L)) {
-            RootShell.run(RearRecordScripts.signal(current.pid, signal), 10)
-            val exited = runInterruptible { process.waitFor(waitSeconds, TimeUnit.SECONDS) }
-            if (exited) return
+            RootShell.run(RearRecordScripts.signal(segment.pid, signal), 10)
+            if (process.waitFor(waitSeconds, TimeUnit.SECONDS)) return
             Log.w(TAG, "screenrecord did not exit after SIG$signal")
         }
         process.destroyForcibly()
+        error("screenrecord did not finish")
     }
 
-    private fun saveToGallery(context: Context): RearRecorderEvent {
-        val size = RootShell.run("stat -c %s $TEMP_FILE 2>/dev/null || echo 0\n", 10)
-            ?.text?.trim()?.toLongOrNull() ?: 0L
-        if (size < MIN_VALID_BYTES) return RearRecorderEvent.Failed(R.string.rear_record_failed_empty)
-
+    private fun saveToGallery(context: Context, segments: List<RecordedSegment>, wasPaused: Boolean): RearRecorderEvent {
+        if (segments.isEmpty()) return RearRecorderEvent.Failed(R.string.rear_record_failed_empty)
+        for (segment in segments) {
+            // screenrecord 创建的文件归 root 所有，后台保存前交还给模块。
+            check(RootShell.run(RearRecordScripts.returnSegment(segment.file, android.os.Process.myUid()), 10)?.exitCode == 0)
+        }
         val displayName = "Backscreen_" +
-                SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".mp4"
+            SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date()) + ".mp4"
         val resolver = context.contentResolver
-        var uri: Uri? = null
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/MiBackscreen")
+            put(MediaStore.Video.Media.IS_PENDING, 1)
+        }
+        val uri = checkNotNull(resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values))
         try {
-            val values = ContentValues().apply {
-                put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
-                put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/MiBackscreen")
-                put(MediaStore.Video.Media.IS_PENDING, 1)
-            }
-            val inserted = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-                ?: return RearRecorderEvent.Failed(R.string.rear_record_failed_save)
-            uri = inserted
-            val copied = copyTempFileTo(resolver.openOutputStream(inserted))
-            if (copied < size) {
-                Log.w(TAG, "Copied $copied of $size bytes")
-                resolver.delete(inserted, null, null)
-                return RearRecorderEvent.Failed(R.string.rear_record_failed_save)
+            checkNotNull(resolver.openFileDescriptor(uri, "rw")).use {
+                if (wasPaused) writeRearRecording(it.fileDescriptor, segments)
+                else copyRearRecording(it.fileDescriptor, segments.single().file)
             }
             values.clear()
             values.put(MediaStore.Video.Media.IS_PENDING, 0)
-            resolver.update(inserted, values, null, null)
+            check(resolver.update(uri, values, null, null) == 1)
+            Log.i(TAG, "Published $displayName mode=${if (wasPaused) "merge" else "copy"} segments=${segments.size}")
             return RearRecorderEvent.Saved(displayName)
         } catch (error: Exception) {
-            Log.w(TAG, "Save failed", error)
-            // 写入失败：删掉 pending 记录，不在相册里留空占位。
-            uri?.let { runCatching { resolver.delete(it, null, null) } }
-            return RearRecorderEvent.Failed(R.string.rear_record_failed_save)
+            resolver.delete(uri, null, null)
+            throw error
         }
     }
-
-    /** root `cat` 临时文件，流式写进相册输出流；返回写入字节数，失败返回 -1。 */
-    private fun copyTempFileTo(output: java.io.OutputStream?): Long {
-        if (output == null) return -1
-        val process = RootShell.start("exec cat $TEMP_FILE\n")
-        return try {
-            Thread({ runCatching { process.errorStream.use { it.readBytes() } } }, "RearRecorderCatErr").apply {
-                isDaemon = true
-                start()
-            }
-            val copied = output.use { out -> process.inputStream.use { it.copyTo(out) } }
-            if (process.waitFor(30, TimeUnit.SECONDS) && process.exitValue() == 0) copied else -1
-        } finally {
-            if (process.isAlive) process.destroyForcibly()
-        }
-    }
-
     private sealed interface Resolution {
         data class Resolved(val ids: RearDisplayIds) : Resolution
         data object NoRoot : Resolution

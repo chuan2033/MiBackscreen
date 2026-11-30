@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class RearDisplayIdParserTest {
     private val displayDump = """
@@ -53,8 +54,9 @@ class RearDisplayIdParserTest {
     }
 
     @Test fun recordScriptUsesBothIdsAndSignalChecksProcessName() {
-        val script = RearRecordScripts.record(RearDisplayIds(1, "4630946457447247252"))
-        assertTrue(script.contains("screenrecord --display-id 4630946457447247252 --time-limit 180 "))
+        val output = File("clip-2.mp4")
+        val script = RearRecordScripts.record(RearDisplayIds(1, "4630946457447247252"), output, 120)
+        assertTrue(script.contains("screenrecord --display-id 4630946457447247252 --time-limit 120 '${output.absolutePath}'"))
         assertTrue(script.contains("input -d 1 keyevent KEYCODE_WAKEUP"))
         assertTrue(script.contains("echo $$\n"))
         val signal = RearRecordScripts.signal(1234, "INT")
@@ -65,12 +67,29 @@ class RearDisplayIdParserTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun recordScriptRejectsNonNumericPhysicalId() {
-        RearRecordScripts.record(RearDisplayIds(1, "1; rm -rf /"))
+        RearRecordScripts.record(RearDisplayIds(1, "1; rm -rf /"), File("clip.mp4"), 180)
     }
 
     @Test fun durationFormatting() {
         assertEquals("00:00", formatDuration(0))
         assertEquals("01:05", formatDuration(65))
         assertEquals("03:00", formatDuration(180))
+    }
+
+    @Test fun resumedTimerCountsOnlyRecordedSegments() {
+        val first = RearRecorderState.Recording(segmentStartMs = 1000, previousMs = 0)
+        val pausedAt = first.elapsedAt(5500)
+        val resumed = RearRecorderState.Recording(segmentStartMs = 30000, previousMs = pausedAt)
+        assertEquals(4500L, resumed.elapsedAt(30000))
+        assertEquals(6250L, resumed.elapsedAt(31750))
+        assertEquals(6250L, 31750 - resumed.startedAtElapsed)
+    }
+
+    @Test fun resumedTimerHonorsTotalLimit() {
+        val last = RearRecorderState.Recording(segmentStartMs = 500000, previousMs = 179750)
+        assertEquals(179750L, last.elapsedAt(499999))
+        assertEquals(179999L, last.elapsedAt(500249))
+        assertEquals(180000L, last.elapsedAt(500250))
+        assertEquals(180000L, last.elapsedAt(510000))
     }
 }

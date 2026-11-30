@@ -18,7 +18,7 @@ import hook.HyperBackscreen.common.PackageListCodec
 import hook.HyperBackscreen.lyric.SuperLyricAvailability
 import hook.HyperBackscreen.ui.components.AnimatedPreferenceVisibility
 import hook.HyperBackscreen.ui.components.CardBlock
-import hook.HyperBackscreen.ui.components.DetailPageScaffold
+import androidx.compose.foundation.lazy.LazyListScope
 import hook.HyperBackscreen.ui.components.SettingsInfoRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -28,68 +28,50 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
-/** 「背屏音乐」二级页：音乐卡片白名单 + 实时歌词（开关、SuperLyric 状态、息屏显示）。 */
-@Composable
-internal fun RearMusicPage(
+internal fun LazyListScope.rearMusicSettings(
     musicWidgetWhitelistPackages: String,
     rearMedia: RearMediaSwitches,
     onRearMediaChange: (RearMediaSwitch, Boolean) -> Unit,
     onWhitelistClick: () -> Unit,
-    onBack: () -> Unit,
 ) {
-    DetailPageScaffold(
-        title = stringResource(R.string.rear_music_title),
-        onBack = onBack,
-        topSpacing = 0.dp,
-    ) {
-        item(key = "card") {
-            SmallTitle(
-                text = stringResource(R.string.rear_music_section_card),
-                insideMargin = PaddingValues(16.dp, 8.dp)
+    item(key = "card") {
+        SmallTitle(
+            text = stringResource(R.string.rear_music_section_card),
+            insideMargin = PaddingValues(16.dp, 8.dp)
+        )
+        CardBlock(pressFeedbackType = PressFeedbackType.None) {
+            ArrowPreference(
+                title = stringResource(R.string.music_widget_whitelist_title),
+                summary = musicWhitelistSummary(musicWidgetWhitelistPackages),
+                onClick = onWhitelistClick
             )
-            CardBlock(pressFeedbackType = PressFeedbackType.None) {
-                ArrowPreference(
-                    title = stringResource(R.string.music_widget_whitelist_title),
-                    summary = musicWhitelistSummary(musicWidgetWhitelistPackages),
-                    onClick = onWhitelistClick
-                )
-            }
         }
-        item(key = "lyric") {
-            SmallTitle(
-                text = stringResource(R.string.rear_music_section_lyric),
-                insideMargin = PaddingValues(16.dp, 8.dp)
+    }
+    item(key = "lyric") {
+        SmallTitle(
+            text = stringResource(R.string.rear_music_section_lyric),
+            insideMargin = PaddingValues(16.dp, 8.dp)
+        )
+        CardBlock(pressFeedbackType = PressFeedbackType.None) {
+            SwitchPreference(
+                checked = rearMedia.rearLyric,
+                onCheckedChange = { onRearMediaChange(RearMediaSwitch.REAR_LYRIC, it) },
+                title = stringResource(R.string.rear_lyric_title),
+                summary = stringResource(R.string.rear_lyric_summary)
             )
-            CardBlock(pressFeedbackType = PressFeedbackType.None) {
-                SwitchPreference(
-                    checked = rearMedia.rearLyric,
-                    onCheckedChange = { onRearMediaChange(RearMediaSwitch.REAR_LYRIC, it) },
-                    title = stringResource(R.string.rear_lyric_title),
-                    summary = stringResource(R.string.rear_lyric_summary)
-                )
-                AnimatedPreferenceVisibility(visible = rearMedia.rearLyric) {
-                    Column {
-                        SuperLyricStatusRow(active = rearMedia.rearLyric)
-                        SwitchPreference(
-                            checked = rearMedia.rearLyricInAod,
-                            onCheckedChange = { onRearMediaChange(RearMediaSwitch.REAR_LYRIC_IN_AOD, it) },
-                            title = stringResource(R.string.rear_lyric_in_aod_title),
-                            summary = stringResource(R.string.rear_lyric_in_aod_summary)
-                        )
-                    }
+            AnimatedPreferenceVisibility(visible = rearMedia.rearLyric) {
+                Column {
+                    SuperLyricStatusRow(active = rearMedia.rearLyric)
+                    SwitchPreference(
+                        checked = rearMedia.rearLyricInAod,
+                        onCheckedChange = { onRearMediaChange(RearMediaSwitch.REAR_LYRIC_IN_AOD, it) },
+                        title = stringResource(R.string.rear_lyric_in_aod_title),
+                        summary = stringResource(R.string.rear_lyric_in_aod_summary)
+                    )
                 }
             }
         }
     }
-}
-
-/** 功能页「背屏音乐」入口的摘要：实时歌词开没开、白名单追加了几个应用。 */
-@Composable
-internal fun rearMusicEntrySummary(rearLyric: Boolean, musicWidgetWhitelistPackages: String): String {
-    val lyric = stringResource(if (rearLyric) R.string.rear_music_summary_lyric_on else R.string.rear_music_summary_lyric_off)
-    val count = PackageListCodec.parse(musicWidgetWhitelistPackages).size
-    if (count == 0) return lyric
-    return lyric + " · " + pluralStringResource(R.plurals.music_widget_whitelist_summary_count, count, count)
 }
 
 @Composable

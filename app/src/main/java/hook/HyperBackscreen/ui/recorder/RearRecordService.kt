@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import hook.HyperBackscreen.R
@@ -17,13 +18,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
  * 背屏录屏的前台服务：录制期间托住模块 App 进程（录制、停止、保存都在 [RearScreenRecorder] 里跑），
  * 这样离开录屏页、App 退到后台、从控制中心磁贴开始都不会把录制带走。
  *
- * 通知显示录制计时和「停止并保存」；录制回到 Idle（停止保存完、启动失败）就撤掉通知并结束服务。
+ * 使用同一条实时通知显示累计录制时长，接收暂停、继续和结束保存操作。
  */
 class RearRecordService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -32,15 +34,22 @@ class RearRecordService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            RearScreenRecorder.stop(this)
-            // 通知里的停止按钮用普通 startService 发来：服务本来没在跑（进程被重建过）时直接结束。
+        if (intent?.action != ACTION_START) {
+            if (intent?.identifier != null && intent.identifier == RearScreenRecorder.sessionId) {
+                when (intent.action) {
+                    ACTION_PAUSE -> RearScreenRecorder.pause(this)
+                    ACTION_RESUME -> RearScreenRecorder.resume(this)
+                    ACTION_STOP -> RearScreenRecorder.stop(this)
+                }
+            }
             if (watcher == null) stopSelf(startId)
             return START_NOT_STICKY
         }
         // startForegroundService 发来的：5 秒内必须进前台，先上通知再启动录制。
         try {
-            startForeground(NOTIFICATION_ID, build(RearScreenRecorder.state.value), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            val state = RearScreenRecorder.state.value
+            startForeground(NOTIFICATION_ID, build(if (state == RearRecorderState.Idle) RearRecorderState.Starting else state),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } catch (error: Exception) {
             Log.w(TAG, "startForeground failed", error)
             stopSelf(startId)
@@ -49,8 +58,9 @@ class RearRecordService : Service() {
         RearScreenRecorder.start(this)
         if (watcher == null) {
             watcher = scope.launch {
-                RearScreenRecorder.state.collect { state ->
-                    if (state == RearRecorderState.Idle) {
+                combine(RearScreenRecorder.state, RearScreenRecorder.pendingExports) { _, _ -> Unit }.collect {
+                    val state = RearScreenRecorder.state.value
+                    if (state == RearRecorderState.Idle && RearScreenRecorder.pendingExports.value == 0) {
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf()
                     } else {
@@ -83,22 +93,33 @@ class RearRecordService : Service() {
                     .setWhen(System.currentTimeMillis() - (android.os.SystemClock.elapsedRealtime() - state.startedAtElapsed))
                     .setUsesChronometer(true)
                     .setShowWhen(true)
-                    .addAction(
-                        Notification.Action.Builder(
-                            null,
-                            getString(R.string.rear_record_stop),
-                            PendingIntent.getService(
-                                this, 0,
-                                Intent(this, RearRecordService::class.java).setAction(ACTION_STOP),
-                                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                            ),
-                        ).build()
-                    )
+                    .addAction(controlAction(ACTION_PAUSE, R.string.rear_record_pause))
+                    .addAction(controlAction(ACTION_STOP, R.string.rear_record_stop))
             }
-            RearRecorderState.Saving -> builder.setContentTitle(getString(R.string.rear_record_saving)).setShowWhen(false)
+            is RearRecorderState.Paused -> {
+                builder.setContentTitle(getString(R.string.rear_record_notification_paused))
+                    .setContentText(formatDuration(state.durationMs / 1000))
+                    .setShowWhen(false)
+                    .addAction(controlAction(ACTION_RESUME, R.string.rear_record_resume))
+                    .addAction(controlAction(ACTION_STOP, R.string.rear_record_stop))
+            }
+            RearRecorderState.Pausing -> builder.setContentTitle(getString(R.string.rear_record_pausing)).setShowWhen(false)
+            RearRecorderState.Stopping -> builder.setContentTitle(getString(R.string.rear_record_stopping)).setShowWhen(false)
+            RearRecorderState.Idle -> builder.setContentTitle(getString(R.string.rear_record_saving)).setShowWhen(false)
             else -> builder.setContentTitle(getString(R.string.rear_record_starting)).setShowWhen(false)
         }
+        if (Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1 && state != RearRecorderState.Idle) {
+            builder.setRequestPromotedOngoing(true)
+        }
         return builder.build()
+    }
+
+    private fun controlAction(action: String, label: Int): Notification.Action {
+        val command = Intent(this, RearRecordService::class.java).setAction(action)
+            .setIdentifier(RearScreenRecorder.sessionId)
+        val pending = PendingIntent.getService(this, 0, command,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return Notification.Action.Builder(null, getString(label), pending).build()
     }
 
     private fun ensureChannel() {
@@ -117,6 +138,8 @@ class RearRecordService : Service() {
         private const val NOTIFICATION_ID = 0x5245
         private const val ACTION_START = "hook.HyperBackscreen.action.REAR_RECORD_START"
         private const val ACTION_STOP = "hook.HyperBackscreen.action.REAR_RECORD_STOP"
+        private const val ACTION_PAUSE = "hook.HyperBackscreen.action.REAR_RECORD_PAUSE"
+        private const val ACTION_RESUME = "hook.HyperBackscreen.action.REAR_RECORD_RESUME"
 
         /** 开始录制（经前台服务）。返回 false 表示系统不允许此刻从后台启动前台服务。 */
         fun start(context: Context): Boolean = try {

@@ -43,55 +43,6 @@ internal fun countEnabledFunctions(
     rearMedia.rearLyric,
 ).count { it }
 
-/**
- * 功能页三个折叠分组各自开着几项，显示在分组标题行右侧，折叠时也能看出哪组有东西开着。
- * 归属与 FunctionPage 的分组一致；18 Pro 总开关不在任何分组里，不计入。
- */
-internal data class FunctionGroupCounts(
-    val system: Int = 0,
-    val subscreen: Int = 0,
-    val theme: Int = 0,
-)
-
-internal fun countFunctionGroups(
-    disableRearScreenCover: Boolean,
-    disableDoubleTapWake: Boolean,
-    enableBatteryRing: Boolean,
-    batteryRingSupported: Boolean,
-    disableLongPress: Boolean,
-    removeAppCardLimit: Boolean,
-    autoWallpaperEnabled: Boolean,
-    rearScreenOffTimeoutActive: Boolean,
-    keepRearScreenOnInGame: Boolean,
-    fixRearScreenApply: Boolean,
-    faceEnrollmentCompat: Boolean,
-    removeWallpaperLimit: Boolean,
-    doubleTapSleepFilterActive: Boolean = false,
-    musicWidgetWhitelistActive: Boolean = false,
-    rearMedia: RearMediaSwitches = RearMediaSwitches(),
-): FunctionGroupCounts = FunctionGroupCounts(
-    system = listOf(disableRearScreenCover, disableDoubleTapWake, doubleTapSleepFilterActive).count { it },
-    subscreen = listOf(
-        enableBatteryRing && batteryRingSupported,
-        disableLongPress,
-        removeAppCardLimit,
-        autoWallpaperEnabled,
-        rearScreenOffTimeoutActive,
-        keepRearScreenOnInGame,
-        musicWidgetWhitelistActive,
-        rearMedia.rearLyric,
-    ).count { it },
-    // 视频壁纸三项放在「主题壁纸」组里显示（续播的 Hook 在背屏中心，但入口和壁纸设置放在一起）。
-    theme = listOf(
-        fixRearScreenApply,
-        faceEnrollmentCompat,
-        removeWallpaperLimit,
-        rearMedia.videoResume,
-        rearMedia.videoUnlockLimits,
-        rearMedia.videoKeepAudio,
-    ).count { it },
-)
-
 /** 背屏视频壁纸三项与背屏实时歌词的开关值，一起在界面层级间传递。 */
 internal data class RearMediaSwitches(
     val videoResume: Boolean = false,

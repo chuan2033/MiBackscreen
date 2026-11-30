@@ -1,14 +1,15 @@
 package hook.HyperBackscreen.ui.recorder
 
+import java.io.File
+
 /**
  * 录屏用到的 root shell 脚本（纯字符串拼装，便于单元测试）。脚本经 stdin 交给 su，
- * 里面只出现解析出来的数字 id 与固定路径，不含任何用户输入。
+ * 片段保存在模块的私有目录，文件名由模块生成。
  */
 internal object RearRecordScripts {
-    /** 录制上限；与 screenrecord 自身的 --time-limit 上限（180 秒）一致，两边谁先到都会停。 */
+    /** 所有片段共用的录制时长上限。 */
     const val MAX_DURATION_SECONDS = 180L
     const val WAKE_INTERVAL_SECONDS = 5
-    const val TEMP_FILE = "/data/local/tmp/mibackscreen_rear_record.mp4"
 
     const val UID_MARKER = "__MIBS_UID__"
     const val DISPLAY_MARKER = "__MIBS_DISPLAY__"
@@ -21,11 +22,12 @@ dumpsys SurfaceFlinger --display-id 2>/dev/null
 """
 
     /** 录屏脚本。id 都来自解析结果（纯数字），这里再校验一次，防止任何意外字符进入脚本。 */
-    fun record(ids: RearDisplayIds): String {
+    fun record(ids: RearDisplayIds, output: File, limitSeconds: Long): String {
         require(ids.physicalId.matches(Regex("\\d{1,20}"))) { "bad physical id" }
+        require(limitSeconds in 1..MAX_DURATION_SECONDS)
+        val path = shellPath(output)
         val wake = "input -d ${ids.logicalId} keyevent KEYCODE_WAKEUP >/dev/null 2>&1"
         return buildString {
-            appendLine("rm -f $TEMP_FILE")
             appendLine(wake)
             appendLine("sleep 1")
             appendLine("echo $$")
@@ -36,9 +38,16 @@ dumpsys SurfaceFlinger --display-id 2>/dev/null
             )
             appendLine(
                 "exec screenrecord --display-id ${ids.physicalId} " +
-                        "--time-limit $MAX_DURATION_SECONDS $TEMP_FILE"
+                        "--time-limit $limitSeconds $path"
             )
         }
+    }
+
+    private fun shellPath(file: File) = "'" + file.absolutePath.replace("'", "'\\''") + "'"
+
+    fun returnSegment(output: File, uid: Int): String {
+        require(uid > 0)
+        return "chown $uid ${shellPath(output)}\n"
     }
 
     fun signal(pid: Int, signal: String): String =

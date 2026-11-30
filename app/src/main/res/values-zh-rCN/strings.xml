@@ -19,7 +19,6 @@
     <string name="auto_wallpaper_order_random">随机切换</string>
     <string name="rear_screen_off_timeout_title">背屏息屏时间</string>
     <string name="keep_rear_screen_on_in_game_title">游戏时保持背屏常亮</string>
-    <string name="keep_rear_screen_on_in_game_summary">打开会增加功耗；背屏息屏时间需为「跟随系统」，否则不生效</string>
     <string name="rear_screen_off_timeout_system">跟随系统</string>
     <string name="rear_screen_off_timeout_always">一直亮屏</string>
     <string name="rear_screen_off_timeout_one_minute">1 分钟后息屏</string>
@@ -37,7 +36,13 @@
     <string name="rear_screen_schedule_mode_off">关闭背屏（黑屏）</string>
     <string name="rear_screen_schedule_mode_doze">息屏</string>
     <string name="rear_screen_schedule_dialog_summary">时间窗内背屏保持熄灭，也不会被通知或游戏点亮</string>
-    <string name="rear_screen_timing_title">息屏与定时</string>
+    <string name="rear_screen_timing_title">亮屏与息屏</string>
+    <string name="rear_wallpaper_title">背屏壁纸</string>
+    <string name="video_wallpaper_title">视频壁纸</string>
+    <string name="rear_content_title">背屏内容</string>
+    <string name="rear_content_summary">音乐与歌词、实时通知、小部件</string>
+    <string name="rear_apps_title">背屏应用</string>
+    <string name="rear_apps_summary">背屏密度、应用投放与录屏</string>
     <string name="battery_color_state_idle">未充电</string>
     <string name="battery_color_state_charging">充电中</string>
     <string name="battery_color_state_low">低电量</string>
@@ -67,7 +72,7 @@
     <string name="battery_color_unsupported_model">当前机型背屏尺寸与校准参数不一致，暂不支持背屏电量显示</string>
     <string name="battery_color_invalid_value">颜色格式无效，请输入 #RRGGBB 或 #AARRGGBB</string>
     <string name="battery_percent_color_follow_ring_title">跟随电量环</string>
-    <string name="battery_percent_color_follow_ring_summary">关闭后可给数字单独设色，先换成白色，在深色或与环同色的壁纸上更醒目</string>
+    <string name="battery_percent_color_follow_ring_summary">关闭后可单独设置数字颜色，初始为白色</string>
     <string name="battery_percent_color_reset_white">高对比白色</string>
     <string name="battery_percent_color_hidden_hint">数字电量当前未显示，在上方「数字电量」里打开后，这里的颜色才会出现在背屏上</string>
     <string name="home_root_permission_required">请授权本应用Root权限，部分功能依赖Root权限</string>
@@ -183,7 +188,6 @@
     <string name="update_download">下载</string>
     <string name="update_cancel">取消</string>
     <string name="config_disable_rear_cover_title">禁用背屏保护提示</string>
-    <string name="config_disable_rear_cover_summary">屏蔽背屏保护弹窗提醒</string>
     <string name="config_disable_double_tap_wake_title">双击亮屏黑名单</string>
     <string name="app_picker_title">双击亮屏黑名单</string>
     <string name="app_picker_search_hint">搜索应用</string>
@@ -329,16 +333,19 @@
     </plurals>
     <!-- 背屏录屏 -->
     <string name="rear_record_title">背屏录屏</string>
-    <string name="rear_record_entry_summary">用 root 录制背屏画面并保存到相册</string>
-    <string name="rear_record_hint">需要 root，最长 3 分钟。离开本页会继续录，可在通知或控制中心磁贴停止。</string>
-    <string name="rear_record_state_idle">准备就绪</string>
     <string name="rear_record_state_recording">录制中</string>
     <string name="rear_record_idle_summary">视频保存到 Movies/MiBackscreen</string>
     <string name="rear_record_starting">正在准备…</string>
     <string name="rear_record_recording">%1$s / %2$s</string>
     <string name="rear_record_saving">正在保存…</string>
+    <string name="rear_record_stopping">正在结束录制…</string>
     <string name="rear_record_start">开始录制</string>
     <string name="rear_record_stop">停止并保存</string>
+    <string name="rear_record_pause">暂停</string>
+    <string name="rear_record_resume">继续</string>
+    <string name="rear_record_pausing">正在暂停…</string>
+    <string name="rear_record_paused">已暂停</string>
+    <string name="rear_record_notification_paused">背屏录屏已暂停</string>
     <string name="rear_record_saved">已保存到相册：%1$s</string>
     <string name="rear_record_failed_no_root">没有 root 权限，无法录制背屏</string>
     <string name="rear_record_failed_display">找不到背屏显示器，无法录制</string>
@@ -346,15 +353,14 @@
     <string name="rear_record_failed_empty">没有录到画面，未保存（背屏可能没有亮起）</string>
     <string name="rear_record_failed_save">保存到相册失败</string>
     <string name="rear_record_notification_title">正在录制背屏</string>
-    <string name="rear_record_tile_start_blocked">现在无法开始录制，请到模块的「背屏录屏」页面开始</string>
+    <string name="rear_record_tile_start_blocked">请在「模块功能」的「背屏应用」页开始录屏</string>
     <string name="rear_double_tap_title">背屏双击</string>
     <string name="rear_double_tap_summary_none">未选择应用，功能未启用</string>
     <string name="rear_double_tap_summary_counts">亮屏拦截 %1$d 个应用 · 熄屏拦截 %2$d 个应用</string>
     <string name="rear_double_tap_wake_section">禁止双击亮屏 · 主屏前台应用</string>
     <string name="rear_double_tap_sleep_section">禁止双击熄屏 · 背屏当前应用</string>
     <string name="rear_double_tap_choose_apps">选择应用</string>
-    <string name="rear_video_resume_title">视频壁纸续播</string>
-    <string name="rear_video_resume_summary">亮屏后从上次位置继续播放</string>
+    <string name="rear_video_resume_title">亮屏后继续播放视频壁纸</string>
     <string name="rear_video_unlock_limits_title">解除视频壁纸限制</string>
     <string name="rear_video_unlock_limits_summary">不再裁到 6 秒、压到 30 帧 1080p，直接用原片</string>
     <string name="rear_video_keep_audio_title">视频壁纸保留声音</string>
@@ -376,7 +382,6 @@
     <string name="rear_music_summary_lyric_off">实时歌词未开启</string>
     <string name="rear_live_update_title">背屏实时通知</string>
     <string name="rear_live_update_access_title">允许背屏中心读取通知</string>
-    <string name="rear_live_update_access_summary">符合条件的实时通知可以显示在背屏</string>
     <string name="rear_live_update_access_checking">正在检查背屏支持情况…</string>
     <string name="rear_live_update_access_unavailable">当前背屏中心版本没有实时通知功能</string>
     <string name="rear_live_update_access_saved">背屏通知接收权限已更新</string>
@@ -384,15 +389,13 @@
     <string name="rear_live_update_demo_channel">实时通知演示</string>
     <string name="rear_live_update_demo_title">实时通知演示</string>
     <string name="rear_live_update_demo_text">两分钟倒计时正在进行</string>
-    <string name="rear_live_update_demo_summary">发布两分钟的实时通知，查看背屏显示效果</string>
-    <string name="rear_live_update_demo_send">发送演示通知</string>
+    <string name="rear_live_update_demo_send">发送两分钟演示通知</string>
     <string name="rear_live_update_demo_stop">结束演示</string>
     <string name="rear_live_update_demo_posted">演示通知已发布</string>
     <string name="rear_live_update_demo_permission">请允许 MiBackscreen 显示通知</string>
     <string name="rear_live_update_demo_promotion">请在系统设置中允许 MiBackscreen 发布实时通知</string>
     <string name="rear_live_update_demo_invalid">系统未接受这条实时通知的格式</string>
     <string name="rear_live_update_demo_failed">演示通知发布失败</string>
-    <string name="rear_live_update_hint">系统会判定实时通知的资格；背屏中心还会检查通知格式和应用开关。</string>
     <!-- 应用投放到背屏 / 拉回主屏 -->
     <string name="panel_tile_rear_cast">投放</string>
     <string name="panel_tile_rear_cast_to_rear">切到背屏</string>
@@ -420,9 +423,9 @@
     <string name="rear_cast_title">应用投放到背屏</string>
     <string name="rear_cast_section_usage">使用方法</string>
     <string name="rear_cast_tile_usage_title">控制中心磁贴</string>
-    <string name="rear_cast_tile_usage_summary">编辑控制中心，添加「投到背屏」磁贴。点一下把主屏正在用的应用移到背屏；背屏上已有投放的应用时，再点一下把它拉回主屏。</string>
+    <string name="rear_cast_tile_usage_summary">添加「投到背屏」磁贴，点按可在主屏和背屏之间切换当前应用。</string>
     <string name="rear_cast_panel_usage_title">背屏快捷面板</string>
-    <string name="rear_cast_panel_usage_summary">背屏 MiBackscreen 面板里有「投放」卡片：显示「切到背屏」时，点一下把主屏当前应用移过来（面板随即关闭）；显示「拉回主屏」时，点一下把背屏上的应用移回主屏。</string>
+    <string name="rear_cast_panel_usage_summary">点按「投放」卡片，将当前应用切到背屏或拉回主屏。</string>
     <string name="rear_cast_section_notes">注意事项</string>
     <string name="rear_cast_note_reboot">由系统框架执行：首次使用前需在 LSPosed 勾选「系统框架」作用域并重启手机；背屏面板里的卡片还需要勾选背屏中心。无需额外开关。</string>
     <string name="rear_cast_note_running_only">只能移动已经在运行的应用，不能直接在背屏上启动应用；手机锁定时不会把应用投到背屏。</string>

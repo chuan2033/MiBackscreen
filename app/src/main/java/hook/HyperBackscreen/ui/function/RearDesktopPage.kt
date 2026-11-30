@@ -3,7 +3,6 @@ package hook.HyperBackscreen.ui.function
 import android.content.Context
 import android.os.Bundle
 import android.util.Log
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -23,18 +22,16 @@ import hook.HyperBackscreen.ui.components.AppDropdownPreference
 import hook.HyperBackscreen.ui.components.CardBlock
 import hook.HyperBackscreen.ui.components.DetailPageScaffold
 import hook.HyperBackscreen.ui.components.LocalUiFeedback
+import hook.HyperBackscreen.ui.recorder.RearRecordControls
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
-/**
- * 「背屏桌面」页：背屏密度档位与使用说明。应用从背屏应用卡打开的快捷面板里启动。
- */
 @Composable
-internal fun RearDesktopPage(onBack: () -> Unit) {
+internal fun RearDesktopPage(onRearScreenTimingClick: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val feedback = LocalUiFeedback.current
@@ -42,7 +39,7 @@ internal fun RearDesktopPage(onBack: () -> Unit) {
     var density by remember { mutableIntStateOf(PrefsBridge.readRearDesktopDensityForUi(context)) }
 
     DetailPageScaffold(
-        title = stringResource(R.string.rear_desktop_title),
+        title = stringResource(R.string.rear_apps_title),
         onBack = onBack,
         topSpacing = 0.dp,
     ) {
@@ -69,20 +66,16 @@ internal fun RearDesktopPage(onBack: () -> Unit) {
                         }
                     }
                 )
+                ArrowPreference(
+                    title = stringResource(R.string.rear_screen_timing_title),
+                    onClick = onRearScreenTimingClick
+                )
             }
         }
-        item(key = "notes") {
-            SmallTitle(
-                text = stringResource(R.string.rear_cast_section_notes),
-                insideMargin = PaddingValues(16.dp, 8.dp)
-            )
-            CardBlock(pressFeedbackType = PressFeedbackType.None) {
-                BasicComponent(summary = stringResource(R.string.rear_desktop_note_entry))
-                BasicComponent(summary = stringResource(R.string.rear_desktop_note_reboot))
-                BasicComponent(summary = stringResource(R.string.rear_desktop_note_locked))
-                BasicComponent(summary = stringResource(R.string.rear_desktop_note_compat))
-                BasicComponent(summary = stringResource(R.string.rear_desktop_note_timeout))
-            }
+        rearCastSettings()
+        item(key = "recording") {
+            SmallTitle(text = stringResource(R.string.rear_record_title))
+            RearRecordControls()
         }
     }
 }

@@ -18,8 +18,7 @@ import kotlinx.coroutines.launch
 /**
  * 控制中心「背屏录屏」磁贴：点一下开始录制，录制中再点一下停止并保存（结果用 Toast 告知）。
  *
- * 录制在 [RearRecordService] 前台服务里跑，控制中心收起、磁贴解绑都不影响。准备 / 保存期间磁贴置灰，
- * 系统不再派发点击。不启动 Activity，也不要求解锁：只录背屏，视频进相册，看仍要解锁。
+ * 磁贴跟随录制状态刷新，上一条视频写入相册时可开始下一次录制。
  */
 class RearRecordTileService : TileService() {
     private val scope = MainScope()
@@ -48,7 +47,7 @@ class RearRecordTileService : TileService() {
             RearRecorderState.Idle -> if (!RearRecordService.start(this)) {
                 toast(getString(R.string.rear_record_tile_start_blocked))
             }
-            is RearRecorderState.Recording -> RearScreenRecorder.stop(this)
+            is RearRecorderState.Recording, is RearRecorderState.Paused -> RearScreenRecorder.stop(this)
             else -> Unit
         }
     }
@@ -58,7 +57,9 @@ class RearRecordTileService : TileService() {
             RearRecorderState.Idle -> Tile.STATE_INACTIVE to null
             RearRecorderState.Starting -> Tile.STATE_UNAVAILABLE to getString(R.string.rear_record_starting)
             is RearRecorderState.Recording -> Tile.STATE_ACTIVE to getString(R.string.rear_record_state_recording)
-            RearRecorderState.Saving -> Tile.STATE_UNAVAILABLE to getString(R.string.rear_record_saving)
+            RearRecorderState.Pausing -> Tile.STATE_UNAVAILABLE to getString(R.string.rear_record_pausing)
+            is RearRecorderState.Paused -> Tile.STATE_ACTIVE to getString(R.string.rear_record_paused)
+            RearRecorderState.Stopping -> Tile.STATE_UNAVAILABLE to getString(R.string.rear_record_stopping)
         }
         try {
             val tile = qsTile ?: return

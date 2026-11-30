@@ -6,6 +6,8 @@ import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -29,17 +31,17 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
-/**
- * 「背屏录屏」二级页：一个开始 / 停止按钮加录制计时。
- *
- * 录制状态在 [RearScreenRecorder] 单例里、由 [RearRecordService] 前台服务托住进程，这里只展示与发指令：
- * 离开本页、App 退到后台都不影响录制，可以从通知或控制中心磁贴停止。
- */
 @Composable
 internal fun RearScreenRecordPage(onBack: () -> Unit) {
+    DetailPageScaffold(title = stringResource(R.string.rear_record_title), onBack = onBack) {
+        item { RearRecordControls() }
+    }
+}
+
+@Composable
+internal fun RearRecordControls() {
     val context = LocalContext.current
     val resources = LocalResources.current
     val feedback = LocalUiFeedback.current
@@ -47,7 +49,7 @@ internal fun RearScreenRecordPage(onBack: () -> Unit) {
     // 录制通知（计时 + 停止按钮）需要通知权限。首次点「开始录屏」先弹权限框，用户选完再开始录；
     // 不给也照样录，只是通知栏里看不到，可以用磁贴停止。永久拒绝后系统不再弹框，回调直接返回，同样开始录。
     fun startRecording() {
-        if (!RearRecordService.start(context)) RearScreenRecorder.start(context)
+        if (!RearRecordService.start(context)) feedback?.show(resources.getString(R.string.rear_record_failed_start))
     }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         startRecording()
@@ -71,68 +73,59 @@ internal fun RearScreenRecordPage(onBack: () -> Unit) {
         }
     }
 
-    DetailPageScaffold(
-        title = stringResource(R.string.rear_record_title),
-        onBack = onBack,
-    ) {
-        item(key = "record_hint") {
-            Text(
-                text = stringResource(R.string.rear_record_hint),
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    CardBlock(pressFeedbackType = PressFeedbackType.None) {
+        val current = state
+        val summary = when (current) {
+            RearRecorderState.Idle -> stringResource(R.string.rear_record_idle_summary)
+            RearRecorderState.Starting -> stringResource(R.string.rear_record_starting)
+            RearRecorderState.Pausing -> stringResource(R.string.rear_record_pausing)
+            is RearRecorderState.Paused -> formatDuration(current.durationMs / 1000)
+            is RearRecorderState.Recording -> stringResource(
+                R.string.rear_record_recording,
+                formatDuration(current.elapsedAt(now) / 1000L),
+                formatDuration(RearScreenRecorder.MAX_DURATION_SECONDS)
             )
+            RearRecorderState.Stopping -> stringResource(R.string.rear_record_stopping)
         }
-        item(key = "record_control") {
-            CardBlock(pressFeedbackType = PressFeedbackType.None) {
-                val current = state
-                val summary = when (current) {
-                    RearRecorderState.Idle -> stringResource(R.string.rear_record_idle_summary)
-                    RearRecorderState.Starting -> stringResource(R.string.rear_record_starting)
-                    is RearRecorderState.Recording -> stringResource(
-                        R.string.rear_record_recording,
-                        formatDuration((now - current.startedAtElapsed).coerceAtLeast(0L) / 1000L),
-                        formatDuration(RearScreenRecorder.MAX_DURATION_SECONDS)
-                    )
-                    RearRecorderState.Saving -> stringResource(R.string.rear_record_saving)
-                }
-                BasicComponent(
-                    title = stringResource(
-                        if (current is RearRecorderState.Recording) R.string.rear_record_state_recording
-                        else R.string.rear_record_state_idle
-                    ),
-                    summary = summary,
-                    bottomAction = {
-                        val recording = current is RearRecorderState.Recording
+        BasicComponent(
+            title = when (current) {
+                is RearRecorderState.Recording -> stringResource(R.string.rear_record_state_recording)
+                is RearRecorderState.Paused -> stringResource(R.string.rear_record_paused)
+                else -> null
+            },
+            summary = summary,
+            bottomAction = {
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val active = current is RearRecorderState.Recording || current is RearRecorderState.Paused
+                    if (active) {
                         Button(
                             onClick = {
-                                if (recording) RearScreenRecorder.stop(context)
-                                else {
-                                    if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-                                        PackageManager.PERMISSION_GRANTED
-                                    ) {
-                                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    } else {
-                                        startRecording()
-                                    }
-                                }
+                                if (current is RearRecorderState.Paused) RearScreenRecorder.resume(context)
+                                else RearScreenRecorder.pause(context)
                             },
-                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp),
-                            enabled = current == RearRecorderState.Idle || recording,
-                            colors = if (recording) ButtonDefaults.buttonColors()
-                            else ButtonDefaults.buttonColorsPrimary(),
-                            content = {
-                                Text(
-                                    stringResource(
-                                        if (recording) R.string.rear_record_stop else R.string.rear_record_start
-                                    )
-                                )
-                            }
-                        )
+                            modifier = Modifier.weight(1f).height(48.dp),
+                        ) {
+                            Text(stringResource(if (current is RearRecorderState.Paused) R.string.rear_record_resume
+                                else R.string.rear_record_pause))
+                        }
                     }
-                )
+                    Button(
+                        onClick = {
+                            if (active) RearScreenRecorder.stop(context)
+                            else if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                                PackageManager.PERMISSION_GRANTED) {
+                                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else startRecording()
+                        },
+                        modifier = Modifier.weight(1f).height(48.dp),
+                        enabled = current == RearRecorderState.Idle || active,
+                        colors = if (active) ButtonDefaults.buttonColors() else ButtonDefaults.buttonColorsPrimary(),
+                    ) {
+                        Text(stringResource(if (active) R.string.rear_record_stop else R.string.rear_record_start))
+                    }
+                }
             }
-        }
+        )
     }
 }
 

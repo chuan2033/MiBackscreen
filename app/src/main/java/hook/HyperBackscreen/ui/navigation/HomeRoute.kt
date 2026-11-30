@@ -26,5 +26,7 @@ internal enum class HomeRoute : NavKey {
     RearWidgets,
     RearWidgetPicker,
     RearLiveUpdate,
-    RearDesktop
+    RearDesktop,
+    RearWallpaper,
+    RearContent
 }

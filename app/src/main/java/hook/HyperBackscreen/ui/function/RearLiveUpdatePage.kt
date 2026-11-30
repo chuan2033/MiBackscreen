@@ -25,7 +25,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import hook.HyperBackscreen.R
 import hook.HyperBackscreen.ui.components.CardBlock
-import hook.HyperBackscreen.ui.components.DetailPageScaffold
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import hook.HyperBackscreen.ui.components.LocalUiFeedback
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -36,12 +36,11 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 /** 管理背屏中心的通知监听授权，并提供短时实时通知演示。 */
 @Composable
-internal fun RearLiveUpdatePage(onBack: () -> Unit) {
+internal fun RearLiveUpdateSettings() {
     val context = LocalContext.current
     val resources = LocalResources.current
     val feedback = LocalUiFeedback.current
@@ -89,79 +88,58 @@ internal fun RearLiveUpdatePage(onBack: () -> Unit) {
         if (it) postDemo() else feedback?.show(resources.getString(R.string.rear_live_update_demo_permission))
     }
 
-    DetailPageScaffold(
-        title = stringResource(R.string.rear_live_update_title),
-        onBack = onBack,
-    ) {
-        item(key = "access") {
-            CardBlock(pressFeedbackType = PressFeedbackType.None) {
-                SwitchPreference(
-                    checked = granted,
-                    onCheckedChange = { requested ->
-                        if (!busy) {
-                            busy = true
-                            scope.launch {
-                                val success = withContext(Dispatchers.IO) {
-                                    val commandSucceeded = RearLiveUpdateAccess.setGranted(requested)
-                                    delay(400)
-                                    commandSucceeded && RearLiveUpdateAccess.isGranted(context) == requested
-                                }
-                                refresh()
-                                busy = false
-                                feedback?.show(
-                                    resources.getString(
-                                        if (success) R.string.rear_live_update_access_saved
-                                        else R.string.rear_live_update_access_failed
-                                    )
-                                )
-                            }
+    SmallTitle(text = stringResource(R.string.rear_live_update_title))
+    CardBlock(pressFeedbackType = PressFeedbackType.None) {
+        SwitchPreference(
+            checked = granted,
+            onCheckedChange = { requested ->
+                if (!busy) {
+                    busy = true
+                    scope.launch {
+                        val success = withContext(Dispatchers.IO) {
+                            val commandSucceeded = RearLiveUpdateAccess.setGranted(requested)
+                            delay(400)
+                            commandSucceeded && RearLiveUpdateAccess.isGranted(context) == requested
                         }
-                    },
-                    title = stringResource(R.string.rear_live_update_access_title),
-                    summary = stringResource(
-                        when (available) {
-                            null -> R.string.rear_live_update_access_checking
-                            false -> R.string.rear_live_update_access_unavailable
-                            true -> R.string.rear_live_update_access_summary
-                        }
-                    ),
-                    enabled = available == true && !busy,
-                )
-            }
-        }
-        item(key = "demo") {
-            CardBlock(pressFeedbackType = PressFeedbackType.None) {
-                BasicComponent(
-                    title = stringResource(R.string.rear_live_update_demo_title),
-                    summary = stringResource(R.string.rear_live_update_demo_summary),
-                    bottomAction = {
-                        Button(
-                            onClick = {
-                                if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-                                    PackageManager.PERMISSION_GRANTED
-                                ) {
-                                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } else {
-                                    postDemo()
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp),
-                            enabled = available == true && granted && !busy,
-                            colors = ButtonDefaults.buttonColorsPrimary(),
+                        refresh()
+                        busy = false
+                        feedback?.show(
+                            resources.getString(
+                                if (success) R.string.rear_live_update_access_saved
+                                else R.string.rear_live_update_access_failed
+                            )
+                        )
+                    }
+                }
+            },
+            title = stringResource(R.string.rear_live_update_access_title),
+            summary = when (available) {
+                null -> stringResource(R.string.rear_live_update_access_checking)
+                false -> stringResource(R.string.rear_live_update_access_unavailable)
+                true -> null
+            },
+            enabled = available == true && !busy,
+        )
+        BasicComponent(
+            title = stringResource(R.string.rear_live_update_demo_title),
+            bottomAction = {
+                Button(
+                    onClick = {
+                        if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                            PackageManager.PERMISSION_GRANTED
                         ) {
-                            Text(stringResource(R.string.rear_live_update_demo_send))
+                            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            postDemo()
                         }
                     },
-                )
-            }
-        }
-        item(key = "hint") {
-            Text(
-                text = stringResource(R.string.rear_live_update_hint),
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-        }
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp),
+                    enabled = available == true && granted && !busy,
+                    colors = ButtonDefaults.buttonColorsPrimary(),
+                ) {
+                    Text(stringResource(R.string.rear_live_update_demo_send))
+                }
+            },
+        )
     }
 }
