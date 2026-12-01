@@ -1,6 +1,5 @@
-param(
-    [Parameter(Mandatory = $true)]
-    [string]$RomRoot,
+﻿param(
+    [string]$RomRoot = "",
     [string]$OutputRoot = "",
     [string]$StageRoot = ""
 )
@@ -11,6 +10,9 @@ $dataRoot = "/data/system/theme_magic/users/0/mibackscreen_18"
 $distRoot = Split-Path -Parent $PSScriptRoot
 $packagingRoot = Join-Path $distRoot "packaging\mibackscreen_18_personalization"
 
+if ([string]::IsNullOrWhiteSpace($RomRoot)) {
+    $RomRoot = Join-Path $distRoot "rom_assets"
+}
 if ([string]::IsNullOrWhiteSpace($OutputRoot)) {
     $OutputRoot = Join-Path $distRoot "out"
 }

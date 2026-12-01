@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory = $true)]
     [string]$ZipPath,
     [string]$RomRoot = ""
@@ -6,11 +6,15 @@ param(
 
 $ErrorActionPreference = "Stop"
 $dataRoot = "/data/system/theme_magic/users/0/mibackscreen_18"
+$distRoot = Split-Path -Parent $PSScriptRoot
 $zipResolved = (Resolve-Path -LiteralPath $ZipPath).Path
-$romResolved = if ([string]::IsNullOrWhiteSpace($RomRoot)) {
-    $null
-} else {
+$defaultRomRoot = Join-Path $distRoot "rom_assets"
+$romResolved = if (-not [string]::IsNullOrWhiteSpace($RomRoot)) {
     (Resolve-Path -LiteralPath $RomRoot).Path
+} elseif (Test-Path -LiteralPath $defaultRomRoot -PathType Container) {
+    (Resolve-Path -LiteralPath $defaultRomRoot).Path
+} else {
+    $null
 }
 
 Add-Type -AssemblyName System.IO.Compression
