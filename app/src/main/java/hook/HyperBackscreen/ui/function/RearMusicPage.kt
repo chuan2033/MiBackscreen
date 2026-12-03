@@ -2,7 +2,6 @@ package hook.HyperBackscreen.ui.function
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -12,18 +11,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import hook.HyperBackscreen.R
 import hook.HyperBackscreen.common.PackageListCodec
 import hook.HyperBackscreen.lyric.SuperLyricAvailability
 import hook.HyperBackscreen.ui.components.AnimatedPreferenceVisibility
 import hook.HyperBackscreen.ui.components.CardBlock
+import hook.HyperBackscreen.ui.components.SectionTitle
 import androidx.compose.foundation.lazy.LazyListScope
 import hook.HyperBackscreen.ui.components.SettingsInfoRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
@@ -35,10 +33,7 @@ internal fun LazyListScope.rearMusicSettings(
     onWhitelistClick: () -> Unit,
 ) {
     item(key = "card") {
-        SmallTitle(
-            text = stringResource(R.string.rear_music_section_card),
-            insideMargin = PaddingValues(16.dp, 8.dp)
-        )
+        SectionTitle(text = stringResource(R.string.rear_music_section_card))
         CardBlock(pressFeedbackType = PressFeedbackType.None) {
             ArrowPreference(
                 title = stringResource(R.string.music_widget_whitelist_title),
@@ -48,10 +43,7 @@ internal fun LazyListScope.rearMusicSettings(
         }
     }
     item(key = "lyric") {
-        SmallTitle(
-            text = stringResource(R.string.rear_music_section_lyric),
-            insideMargin = PaddingValues(16.dp, 8.dp)
-        )
+        SectionTitle(text = stringResource(R.string.rear_music_section_lyric))
         CardBlock(pressFeedbackType = PressFeedbackType.None) {
             SwitchPreference(
                 checked = rearMedia.rearLyric,

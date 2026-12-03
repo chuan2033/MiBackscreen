@@ -11,7 +11,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import hook.HyperBackscreen.R
 import hook.HyperBackscreen.common.Constants
 import hook.HyperBackscreen.ui.components.CardBlock
+import hook.HyperBackscreen.ui.components.SectionTitle
 import hook.HyperBackscreen.ui.components.LocalUiFeedback
 import hook.HyperBackscreen.ui.updater.UpdateCheckResult
 import hook.HyperBackscreen.ui.updater.UpdateChecker
@@ -45,7 +45,6 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -131,10 +130,7 @@ internal fun AppUpdatePage(
             )
         }
         item {
-            SmallTitle(
-                text = stringResource(R.string.about_update_settings_title),
-                insideMargin = PaddingValues(16.dp, 8.dp)
-            )
+            SectionTitle(text = stringResource(R.string.about_update_settings_title))
         }
         item {
             CardBlock(pressFeedbackType = PressFeedbackType.None) {
@@ -151,10 +147,7 @@ internal fun AppUpdatePage(
             }
         }
         item {
-            SmallTitle(
-                text = stringResource(R.string.about_update_version_title),
-                insideMargin = PaddingValues(16.dp, 8.dp)
-            )
+            SectionTitle(text = stringResource(R.string.about_update_version_title))
         }
         item {
             CardBlock {

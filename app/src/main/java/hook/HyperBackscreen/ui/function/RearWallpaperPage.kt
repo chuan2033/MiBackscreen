@@ -20,9 +20,9 @@ import hook.HyperBackscreen.ui.components.AnimatedPreferenceVisibility
 import hook.HyperBackscreen.ui.components.AppDialog
 import hook.HyperBackscreen.ui.components.AppDropdownPreference
 import hook.HyperBackscreen.ui.components.CardBlock
+import hook.HyperBackscreen.ui.components.SectionTitle
 import hook.HyperBackscreen.ui.components.DetailPageScaffold
 import hook.HyperBackscreen.ui.components.DialogButtonRow
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.glass.GlassTextField
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
@@ -105,7 +105,7 @@ internal fun RearWallpaperPage(
             }
         }
         item(key = "video_wallpaper") {
-            SmallTitle(text = stringResource(R.string.video_wallpaper_title))
+            SectionTitle(text = stringResource(R.string.video_wallpaper_title))
             CardBlock(pressFeedbackType = PressFeedbackType.None) {
                 SwitchPreference(
                     checked = rearMedia.videoResume,

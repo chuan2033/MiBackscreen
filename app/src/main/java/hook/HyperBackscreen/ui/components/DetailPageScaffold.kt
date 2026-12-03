@@ -52,7 +52,7 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
  * 所有二级页共用的骨架：毛玻璃大标题顶栏 + 返回键 + 可回弹列表 + 首尾留白。
  *
  * 首尾留白在这里统一处理（顶部 12dp、底部 24dp 再加导航栏高度），页面只管往列表里放内容，
- * 不会再出现某页忘了给手势条留空的情况。首个元素自带上边距（例如 SmallTitle）的页面，
+ * 不会再出现某页忘了给手势条留空的情况。首个元素自带上边距（例如 SectionTitle）的页面，
  * 把 [topSpacing] 设成 0，避免叠出双倍空白。
  */
 @Composable

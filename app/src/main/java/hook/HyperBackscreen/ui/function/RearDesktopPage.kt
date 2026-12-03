@@ -20,13 +20,13 @@ import hook.HyperBackscreen.common.Constants
 import hook.HyperBackscreen.common.RearDesktopPolicy
 import hook.HyperBackscreen.ui.components.AppDropdownPreference
 import hook.HyperBackscreen.ui.components.CardBlock
+import hook.HyperBackscreen.ui.components.SectionTitle
 import hook.HyperBackscreen.ui.components.DetailPageScaffold
 import hook.HyperBackscreen.ui.components.LocalUiFeedback
 import hook.HyperBackscreen.ui.recorder.RearRecordControls
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
@@ -74,7 +74,7 @@ internal fun RearDesktopPage(onRearScreenTimingClick: () -> Unit, onBack: () -> 
         }
         rearCastSettings()
         item(key = "recording") {
-            SmallTitle(text = stringResource(R.string.rear_record_title))
+            SectionTitle(text = stringResource(R.string.rear_record_title))
             RearRecordControls()
         }
     }

@@ -25,7 +25,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import hook.HyperBackscreen.R
 import hook.HyperBackscreen.ui.components.CardBlock
-import top.yukonga.miuix.kmp.basic.SmallTitle
+import hook.HyperBackscreen.ui.components.SectionTitle
 import hook.HyperBackscreen.ui.components.LocalUiFeedback
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -88,7 +88,7 @@ internal fun RearLiveUpdateSettings() {
         if (it) postDemo() else feedback?.show(resources.getString(R.string.rear_live_update_demo_permission))
     }
 
-    SmallTitle(text = stringResource(R.string.rear_live_update_title))
+    SectionTitle(text = stringResource(R.string.rear_live_update_title))
     CardBlock(pressFeedbackType = PressFeedbackType.None) {
         SwitchPreference(
             checked = granted,

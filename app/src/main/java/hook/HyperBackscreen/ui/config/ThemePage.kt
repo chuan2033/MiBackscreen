@@ -3,7 +3,6 @@ package hook.HyperBackscreen.ui.config
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,6 +21,7 @@ import hook.HyperBackscreen.R
 import hook.HyperBackscreen.ui.components.AnimatedPreferenceVisibility
 import hook.HyperBackscreen.ui.components.AppGlassTabRow
 import hook.HyperBackscreen.ui.components.CardBlock
+import hook.HyperBackscreen.ui.components.SectionTitle
 import hook.HyperBackscreen.ui.components.DetailPageScaffold
 import hook.HyperBackscreen.ui.theme.LocalThemeState
 import hook.HyperBackscreen.ui.theme.BottomBarStyle
@@ -33,7 +33,6 @@ import hook.HyperBackscreen.ui.util.ThemePrefs
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SliderDefaults
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import hook.HyperBackscreen.ui.components.AppDropdownPreference
@@ -174,7 +173,7 @@ private fun BarsCard(
     onBottomBarBlurChange: (Boolean) -> Unit,
     onShowFunctionCountChange: (Boolean) -> Unit,
 ) {
-    SmallTitle(text = stringResource(R.string.theme_bars_title), insideMargin = PaddingValues(16.dp, 8.dp))
+    SectionTitle(text = stringResource(R.string.theme_bars_title))
     CardBlock(pressFeedbackType = PressFeedbackType.None) {
         SwitchPreference(
             checked = state.topBarBlur,
@@ -219,7 +218,7 @@ private fun BarsCard(
 
 @Composable
 private fun InteractionCard(state: ThemeState) {
-    SmallTitle(text = stringResource(R.string.theme_interaction_title), insideMargin = PaddingValues(16.dp, 8.dp))
+    SectionTitle(text = stringResource(R.string.theme_interaction_title))
     CardBlock(pressFeedbackType = PressFeedbackType.None) {
         SwitchPreference(
             checked = state.swipeBack,

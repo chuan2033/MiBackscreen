@@ -1,16 +1,14 @@
 package hook.HyperBackscreen.ui.config
 
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import hook.HyperBackscreen.R
 import hook.HyperBackscreen.ui.components.CardBlock
+import hook.HyperBackscreen.ui.components.SectionTitle
 import hook.HyperBackscreen.ui.theme.LocalThemeState
 import hook.HyperBackscreen.ui.theme.keyColorOptions
 import hook.HyperBackscreen.ui.util.AppLanguage
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import hook.HyperBackscreen.ui.components.AppDropdownPreference
@@ -34,7 +32,7 @@ internal fun ConfigPage(
 ) {
     val context = LocalContext.current
 
-    SmallTitle(text = stringResource(R.string.config_module_settings_title), insideMargin = PaddingValues(16.dp, 8.dp))
+    SectionTitle(text = stringResource(R.string.config_module_settings_title))
     CardBlock(pressFeedbackType = PressFeedbackType.None) {
         // 模块入口只选一处：妙享背屏里的入口，或系统「设置」首页的顶部 / 中部 / 底部。
         val entryPositions = listOf("top", "middle", "bottom")
@@ -82,7 +80,7 @@ internal fun ConfigPage(
         )
     }
 
-    SmallTitle(text = stringResource(R.string.config_appearance_title), insideMargin = PaddingValues(16.dp, 8.dp))
+    SectionTitle(text = stringResource(R.string.config_appearance_title))
     CardBlock(pressFeedbackType = PressFeedbackType.None) {
         // 颜色、Monet 强调色、界面风格、底栏与手势都收进「主题」页（移植自 KernelSU），这里只给入口和当前状态。
         ArrowPreference(
@@ -92,7 +90,7 @@ internal fun ConfigPage(
         )
     }
 
-    SmallTitle(text = stringResource(R.string.config_backup_title), insideMargin = PaddingValues(16.dp, 8.dp))
+    SectionTitle(text = stringResource(R.string.config_backup_title))
     CardBlock(pressFeedbackType = PressFeedbackType.None) {
         ArrowPreference(
             title = stringResource(R.string.config_backup_action_title),

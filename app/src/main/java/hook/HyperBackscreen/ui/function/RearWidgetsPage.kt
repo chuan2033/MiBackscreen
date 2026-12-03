@@ -9,7 +9,6 @@ import android.graphics.drawable.Drawable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -31,6 +30,7 @@ import hook.HyperBackscreen.bridge.PrefsBridge
 import hook.HyperBackscreen.common.Constants
 import hook.HyperBackscreen.common.RearWidgetList
 import hook.HyperBackscreen.ui.components.CardBlock
+import hook.HyperBackscreen.ui.components.SectionTitle
 import hook.HyperBackscreen.ui.components.DetailPageScaffold
 import hook.HyperBackscreen.ui.components.TopBarSearchField
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +39,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
@@ -183,10 +182,7 @@ internal fun RearWidgetSettings(onAddClick: () -> Unit) {
                 .associateBy { it.component.flattenToString() }
         }
     }
-    SmallTitle(
-        text = stringResource(R.string.rear_widgets_title),
-        insideMargin = PaddingValues(16.dp, 8.dp)
-    )
+    SectionTitle(text = stringResource(R.string.rear_widgets_title))
     CardBlock(pressFeedbackType = PressFeedbackType.None) {
         if (current.isEmpty()) {
             BasicComponent(summary = stringResource(R.string.rear_widgets_empty))
@@ -275,7 +271,7 @@ internal fun RearWidgetPickerPage(onBack: () -> Unit) {
         }
         loaded.forEach { (app, options) ->
             item(key = "app_$app") {
-                SmallTitle(text = app, insideMargin = PaddingValues(16.dp, 8.dp))
+                SectionTitle(text = app)
                 CardBlock(pressFeedbackType = PressFeedbackType.None) {
                     options.forEach { option ->
                         val flat = option.component.flattenToString()
