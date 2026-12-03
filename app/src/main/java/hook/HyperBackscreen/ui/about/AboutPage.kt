@@ -24,8 +24,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import hook.HyperBackscreen.BuildConfig
 import hook.HyperBackscreen.R
-import top.yukonga.miuix.kmp.icon.extended.ContactsCircle
-import top.yukonga.miuix.kmp.icon.extended.Contacts
+import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
+import top.yukonga.miuix.kmp.icon.symbol.Contacts
 import hook.HyperBackscreen.ui.components.LocalUiFeedback
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -37,7 +37,8 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Update
+import top.yukonga.miuix.kmp.icon.symbol.Update
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
@@ -70,7 +71,7 @@ internal fun AboutPage(
                 summary = profile?.bio ?: member.role,
                 url = member.profileUrl,
                 startAction = {
-                    AboutAvatar(url = member.avatarUrl, fallback = MiuixIcons.Contacts)
+                    AboutAvatar(url = member.avatarUrl, fallback = MiuixIcons.Symbol.Contacts)
                 },
             )
         }
@@ -83,7 +84,7 @@ internal fun AboutPage(
             title = stringResource(R.string.about_group_name),
             summary = GROUP_QQ,
             startAction = {
-                AboutAvatar(url = GROUP_AVATAR_URL, fallback = MiuixIcons.ContactsCircle)
+                AboutAvatar(url = GROUP_AVATAR_URL, fallback = MiuixIcons.Symbol.ContactsCircle)
             },
             onClick = { openQq(GROUP_CARD_URI, GROUP_QQ) }
         )
@@ -113,7 +114,7 @@ internal fun AboutPage(
             summary = null,
             startAction = {
                 Icon(
-                    imageVector = MiuixIcons.Update,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Update),
                     contentDescription = null,
                     modifier = Modifier.size(24.dp),
                     tint = MiuixTheme.colorScheme.onSurface

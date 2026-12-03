@@ -21,7 +21,7 @@ private val licenses = listOf(
     LicenseItem(
         // Core / Squircle / Window come in transitively. The about-page BgEffect background
         // (ui/components/effect) is copied from the miuix example app and keeps its headers.
-        name = "Miuix (UI / Preference / Icons / Glass / Glass Icons / Blur / Material / Navigation / BgEffect)",
+        name = "Miuix (UI / Preference / Symbol Icons / Glass / Blur / Material / Navigation / BgEffect)",
         license = "Apache-2.0",
         url = "https://github.com/compose-miuix-ui/miuix"
     ),

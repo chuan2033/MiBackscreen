@@ -10,7 +10,8 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.More
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import hook.HyperBackscreen.ui.components.DetailPageScaffold
@@ -167,7 +168,7 @@ internal fun AppPickerPage(
                 ),
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Glass.More,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.More, defaultSize = 28.dp),
                     contentDescription = stringResource(R.string.app_picker_filter_menu),
                     modifier = Modifier.glassPopupAnchorContent(filterAnchor),
                     tint = MiuixTheme.colorScheme.onBackground
@@ -190,7 +191,7 @@ internal fun AppPickerPage(
                 simplified = true,
                 anchorContent = {
                     Icon(
-                        imageVector = MiuixIcons.Glass.More,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.More, defaultSize = 28.dp),
                         contentDescription = null,
                         tint = MiuixTheme.colorScheme.onBackground
                     )

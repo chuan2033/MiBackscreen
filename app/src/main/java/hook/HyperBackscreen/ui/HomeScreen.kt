@@ -121,11 +121,13 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Refresh
-import top.yukonga.miuix.kmp.icon.glass.SettingsOutline
-import top.yukonga.miuix.kmp.icon.extended.Home
-import top.yukonga.miuix.kmp.icon.extended.Info
-import top.yukonga.miuix.kmp.icon.extended.Tune
+import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.icon.symbol.Tune
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.rememberNavBackStack
@@ -154,9 +156,12 @@ private data class NavigationTabItem(
 
 private val navItems = HomeNavigationPolicy.mainTabs().map { tab ->
     when (tab) {
-        HomeNavigationPolicy.Tab.HOME -> NavigationTabItem(tab, R.string.nav_home, MiuixIcons.Home)
-        HomeNavigationPolicy.Tab.FUNCTION -> NavigationTabItem(tab, R.string.nav_function, MiuixIcons.Tune)
-        HomeNavigationPolicy.Tab.ABOUT -> NavigationTabItem(tab, R.string.nav_about, MiuixIcons.Info)
+        HomeNavigationPolicy.Tab.HOME ->
+            NavigationTabItem(tab, R.string.nav_home, MiuixIcons.Symbol.HomeScreen.toImageVector())
+        HomeNavigationPolicy.Tab.FUNCTION ->
+            NavigationTabItem(tab, R.string.nav_function, MiuixIcons.Symbol.Tune.toImageVector())
+        HomeNavigationPolicy.Tab.ABOUT ->
+            NavigationTabItem(tab, R.string.nav_about, MiuixIcons.Symbol.Info.toImageVector())
     }
 }
 
@@ -660,10 +665,13 @@ private fun MainTabPage(
                         },
                     ) {
                         Icon(
-                            imageVector = when (topAction) {
-                                HomeNavigationPolicy.TopAction.RESTART -> MiuixIcons.Glass.Refresh
-                                HomeNavigationPolicy.TopAction.SETTINGS -> MiuixIcons.Glass.SettingsOutline
-                            },
+                            painter = rememberSymbolPainter(
+                                when (topAction) {
+                                    HomeNavigationPolicy.TopAction.RESTART -> MiuixIcons.Symbol.Refresh
+                                    HomeNavigationPolicy.TopAction.SETTINGS -> MiuixIcons.Symbol.Settings
+                                },
+                                defaultSize = 28.dp,
+                            ),
                             contentDescription = stringResource(when (topAction) {
                                 HomeNavigationPolicy.TopAction.RESTART -> R.string.restart_scope
                                 HomeNavigationPolicy.TopAction.SETTINGS -> R.string.settings_title

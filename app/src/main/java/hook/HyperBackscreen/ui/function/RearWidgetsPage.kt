@@ -44,7 +44,8 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
@@ -210,7 +211,7 @@ internal fun RearWidgetSettings(onAddClick: () -> Unit) {
                             backdrop = buttonBackdrop,
                         ) {
                             Icon(
-                                imageVector = MiuixIcons.Glass.Delete,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete, defaultSize = 28.dp),
                                 contentDescription = stringResource(R.string.rear_widgets_remove),
                                 tint = MiuixTheme.colorScheme.onSurfaceVariantActions
                             )

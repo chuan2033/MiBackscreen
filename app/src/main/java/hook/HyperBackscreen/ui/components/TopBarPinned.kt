@@ -3,17 +3,14 @@ package hook.HyperBackscreen.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalFocusManager
@@ -24,12 +21,13 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import hook.HyperBackscreen.R
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.SearchClearButton
 import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.glass.GlassTextField
 import top.yukonga.miuix.kmp.glass.GlassTextFieldDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.Search
-import top.yukonga.miuix.kmp.icon.basic.SearchCleanup
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.glass.glass
 import top.yukonga.miuix.kmp.glass.glassShadow
 import top.yukonga.miuix.kmp.material.GlassDefaults
@@ -148,7 +146,7 @@ internal fun TopBarSearchField(
         // 带图标的一侧 TextField 不加内边距，图标自带留白（与原生搜索框相同）。
         leadingIcon = {
             Icon(
-                imageVector = MiuixIcons.Basic.Search,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Search, defaultSize = 20.dp),
                 contentDescription = null,
                 modifier = Modifier.padding(start = 16.dp, end = 8.dp),
                 tint = MiuixTheme.colorScheme.onSurfaceContainerHigh,
@@ -156,14 +154,10 @@ internal fun TopBarSearchField(
         },
         trailingIcon = {
             AnimatedVisibility(visible = hasText, enter = fadeIn(), exit = fadeOut()) {
-                Icon(
-                    imageVector = MiuixIcons.Basic.SearchCleanup,
+                SearchClearButton(
+                    onClick = { state.clearText() },
+                    modifier = Modifier.padding(start = 8.dp, end = 16.dp),
                     contentDescription = stringResource(R.string.common_clear),
-                    modifier = Modifier
-                        .padding(start = 8.dp, end = 16.dp)
-                        .clip(CircleShape)
-                        .clickable { state.clearText() },
-                    tint = MiuixTheme.colorScheme.onSurfaceContainerHighest,
                 )
             }
         },

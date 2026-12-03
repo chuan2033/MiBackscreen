@@ -42,7 +42,8 @@ import top.yukonga.miuix.kmp.glass.GlassDialogButtonDefaults
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Back
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -99,7 +100,7 @@ internal fun DetailPageScaffold(
                 navigationIcon = {
                     TopBarIconButton(onClick = onBack) {
                         Icon(
-                            imageVector = MiuixIcons.Glass.Back,
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronBackward, defaultSize = 28.dp),
                             contentDescription = stringResource(R.string.common_back),
                             tint = MiuixTheme.colorScheme.onBackground
                         )

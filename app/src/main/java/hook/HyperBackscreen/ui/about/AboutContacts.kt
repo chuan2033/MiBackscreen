@@ -21,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
@@ -30,6 +29,8 @@ import hook.HyperBackscreen.common.ActivityLaunch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 import java.net.HttpURLConnection
@@ -172,7 +173,7 @@ internal fun openInQq(context: Context, uri: String, number: String): Boolean {
 @Composable
 internal fun AboutAvatar(
     url: String?,
-    fallback: ImageVector,
+    fallback: VariableSymbol,
     modifier: Modifier = Modifier,
     size: Dp = 40.dp,
 ) {
@@ -197,7 +198,7 @@ internal fun AboutAvatar(
             )
         } else {
             Icon(
-                imageVector = fallback,
+                painter = rememberSymbolPainter(fallback),
                 contentDescription = null,
                 modifier = Modifier.size(size * 0.55f),
                 tint = MiuixTheme.colorScheme.onSecondaryContainer,

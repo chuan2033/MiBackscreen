@@ -19,7 +19,7 @@ if (signingValue('RELEASE_STORE_FILE') && !hasReleaseSigning) {
 }
 
 // miuix 各模块共用的版本号，升级时只改这一处。
-def miuixVersion = '0.9.5-rc02'
+def miuixVersion = '0.9.5-rc04'
 
 // Modern Xposed（libxposed）API 版本的单一来源：依赖坐标、libs/ 下两个 jar 的文件名都由
 // 这里派生；META-INF/xposed/module.prop 的 targetApiVersion 与 jar 是否存在在构建时校验，
@@ -70,8 +70,8 @@ android {
         applicationId "hook.HyperBackscreen"
         minSdk 36
         targetSdk 36
-        versionCode 18
-        versionName "1.3.1"
+        versionCode 19
+        versionName "1.3.2"
         // DexKit 只在 arm64 真机上跑，x86_64 只服务模拟器，整包体积省一半。
         ndk {
             abiFilters "arm64-v8a"
@@ -129,17 +129,16 @@ android {
 
 dependencies {
     implementation 'androidx.activity:activity-compose:1.13.0'
-    // miuix 从 Maven Central 获取；App 代码直接 import 的模块都在这里声明（core 提供 utils / icon，
-    // material 提供玻璃材质与 EdgeStroke），不依赖其它模块间接带进来。
+    // miuix 从 Maven Central 获取；App 代码直接 import 的模块都在这里声明（core 提供 utils / MiuixIcons，
+    // icons-symbol 提供可变字重符号图标，material 提供玻璃材质与 EdgeStroke），不依赖其它模块间接带进来。
     implementation "top.yukonga.miuix.kmp:miuix-core-android:${miuixVersion}"
     implementation "top.yukonga.miuix.kmp:miuix-ui-android:${miuixVersion}"
     implementation "top.yukonga.miuix.kmp:miuix-preference-android:${miuixVersion}"
-    implementation "top.yukonga.miuix.kmp:miuix-icons-android:${miuixVersion}"
+    implementation "top.yukonga.miuix.kmp:miuix-icons-symbol-android:${miuixVersion}"
     implementation "top.yukonga.miuix.kmp:miuix-blur-android:${miuixVersion}"
     implementation "top.yukonga.miuix.kmp:miuix-material-android:${miuixVersion}"
     implementation "top.yukonga.miuix.kmp:miuix-nav-android:${miuixVersion}"
     implementation "top.yukonga.miuix.kmp:miuix-glass-android:${miuixVersion}"
-    implementation "top.yukonga.miuix.kmp:miuix-glass-icons-android:${miuixVersion}"
     implementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0'
     implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0'
     compileOnly "io.github.libxposed:api:${libxposedApiVersion}"
