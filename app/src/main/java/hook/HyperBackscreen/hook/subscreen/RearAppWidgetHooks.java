@@ -2,7 +2,6 @@ package hook.HyperBackscreen.hook.subscreen;
 
 import static hook.HyperBackscreen.hook.util.HookReflection.findDeclaredMethod;
 
-import android.appwidget.AppWidgetHost;
 import android.appwidget.AppWidgetHostView;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProviderInfo;
@@ -14,6 +13,7 @@ import android.content.IntentFilter;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.UserManager;
 import android.util.Log;
 import android.view.View;
 
@@ -40,16 +40,15 @@ import hook.HyperBackscreen.hook.ModuleMain;
  * 背屏小部件：把用户在模块里选的桌面小部件放进背屏下拉出来的「智能助理」面板。
  *
  * <p>面板（SmartAssistantPanel）和壁纸列表（MainPanel）收同一套页面对象，宿主的页面工厂
- * {@code q2.v.g(SubScreenWidget)} 对 type 1 直接给出原生小部件页，由宿主自己的 AppWidgetHost 托管
- * （背屏中心持有 BIND_APPWIDGET，绑定不弹授权）。模块做的事：
+ * {@code q2.v.g(SubScreenWidget)} 对 type 1 给出原生部件页。模块借用它的页面容器，
+ * 通过背屏中心的 BIND_APPWIDGET 权限托管选定的部件：
  * <ul>
  *   <li>面板初始化后主动推一次列表；之后每次面板列表更新（{@code f(int, List)}，通知卡片变化都会走）
  *       都先删掉模块旧页、再按当前选择追加（extra 带 {@link RearWidgetList#MARKER_KEY}）；</li>
  *   <li>面板会向每页要一个「卡片状态」接口（通知卡才有），给模块页补一个全 false 的实现；</li>
- *   <li>{@code AppWidgetHost.createView}：换一个不带 AppCompat 布局工厂的 Context 展开 RemoteViews；
- *       {@code onCreateView} 换成 {@link RearWidgetHostView}：按小部件自己的尺寸排版、等比缩放进卡片安全区；</li>
- *   <li>面板吃掉了触摸事件：识别落在小部件上的轻点并补发给它；点开的应用放到主屏；</li>
- *   <li>宿主进程被杀时原生小部件页不释放 id：建视图前清掉同一 hostId 下的旧 id。</li>
+ *   <li>首次解锁后按组件恢复实例，用背屏 Context 展开 RemoteViews；
+ *       {@link RearWidgetHostView} 按部件自然尺寸排版，等比缩放进卡片安全区；</li>
+ *   <li>面板拦截触摸事件时，识别部件上的轻点并转发；点开的应用放到主屏。</li>
  * </ul>
  * 选择变化由模块 App 发 {@link Constants#ACTION_SYNC_REAR_WIDGETS} 通知，拿上次的列表重新走一遍
  * {@code f}，不用重启背屏中心。
@@ -61,13 +60,7 @@ public final class RearAppWidgetHooks {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     @Nullable private volatile Method updateMethod;
-    @Nullable private volatile String selectedRaw;
-    /**
-     * 模块 App 广播带来的最新选择。App 写偏好和发广播几乎同时，偏好同步到这个进程有延迟，
-     * 广播到达时读偏好还是旧值（表现为加了小部件要重启背屏中心才出现）；在两边一致之前以它为准。
-     */
-    @Nullable private volatile String pushedRaw;
-    @NonNull private volatile List<String> selected = Collections.emptyList();
+    @Nullable private RearWidgetBindings bindings;
 
     @NonNull private WeakReference<Object> panelRef = new WeakReference<>(null);
     /** 宿主最近一次传给面板更新入口的当前页下标；-1 表示宿主还没有给过页面。 */
@@ -83,7 +76,6 @@ public final class RearAppWidgetHooks {
     public void install(@NonNull ClassLoader classLoader) {
         try {
             installPanelHook(classLoader);
-            installHostViewHook();
             installTapForwarding(classLoader);
             installLaunchOnMainDisplay();
         } catch (Throwable error) {
@@ -120,15 +112,16 @@ public final class RearAppWidgetHooks {
                     synchronized (this) {
                         if (panelRef.get() != panel) {
                             panelRef = new WeakReference<>(panel);
-                            if (lastBase == null) {
-                                lastBase = new ArrayList<>();
-                                lastSource = -1;
-                            }
+                            lastBase = new ArrayList<>();
+                            lastSource = -1;
                         }
                     }
-                    if (panel instanceof View) ensureReceiver(((View) panel).getContext());
+                    if (panel instanceof View) {
+                        Context context = ((View) panel).getContext();
+                        ensureReceiver(context);
+                        if (widgetsAvailable(context)) mainHandler.postDelayed(this::reapply, 3_000L);
+                    }
                     module.log(Log.INFO, TAG, "Rear widget: assistant panel captured");
-                    mainHandler.postDelayed(this::reapply, 3_000L);
                     return result;
                 });
         module.hookMethodIfPresent(method, "SmartAssistantPanel#" + method.getName() + "(int,List)", chain -> {
@@ -145,15 +138,15 @@ public final class RearAppWidgetHooks {
                 lastSource = (Integer) args.get(0);
                 lastBase = new ArrayList<>(base);
             }
-            if (panel instanceof View) ensureReceiver(((View) panel).getContext());
+            Context context = panel instanceof View ? ((View) panel).getContext() : null;
+            ensureReceiver(context);
             int source = (Integer) args.get(0);
-            List<String> components = currentSelection();
+            List<String> components = widgetsAvailable(context)
+                    ? RearWidgetList.parse(PrefsBridge.readRearAppWidgetsForHook(module)) : Collections.emptyList();
             List<Object> merged = null;
             if (!components.isEmpty() || base.size() != incoming.size()) {
                 merged = new ArrayList<>(base);
-                Context context = panel instanceof View ? ((View) panel).getContext() : null;
                 merged.addAll(buildPages(factory, panel.getClass(), components, context));
-                if (merged.isEmpty()) merged = null;
             }
             boolean replaced = merged != null;
             List<?> pages = replaced ? merged : incoming;
@@ -185,28 +178,6 @@ public final class RearAppWidgetHooks {
             if (fallback == null) fallback = method;
         }
         return fallback;
-    }
-
-    @NonNull
-    private List<String> currentSelection() {
-        String prefs = PrefsBridge.readRearAppWidgetsForHook(module);
-        String pushed = pushedRaw;
-        if (pushed != null) {
-            // 偏好已经同步过来（和广播带来的一致），以后照常读偏好。
-            if (pushed.equals(prefs == null ? "" : prefs)) pushedRaw = null;
-            return selectionFrom(pushed);
-        }
-        return selectionFrom(prefs);
-    }
-
-    @NonNull
-    private List<String> selectionFrom(@Nullable String raw) {
-        String value = raw == null ? "" : raw;
-        if (value.equals(selectedRaw)) return selected;
-        List<String> parsed = Collections.unmodifiableList(RearWidgetList.parse(value));
-        selected = parsed;
-        selectedRaw = value;
-        return parsed;
     }
 
     /** 去掉模块以前加的页面（它们会被宿主存回 widget.json，下次载入又回来）。 */
@@ -384,8 +355,9 @@ public final class RearAppWidgetHooks {
                 Object page = factory.create(
                         RearWidgetList.idFor(i), 1, 1, extra, false, null, null, component,
                         null, null, false, false, -1);
-                pages.add(page);
-                ensureStaleIdCleanup(page.getClass(), factory);
+                if (page != null && installWidgetPage(page.getClass(), factory)) {
+                    pages.add(page);
+                }
             } catch (Throwable error) {
                 module.log(Log.WARN, TAG, "Rear widget page create failed: " + component, error);
             }
@@ -393,56 +365,48 @@ public final class RearAppWidgetHooks {
         return pages;
     }
 
-    private volatile boolean staleCleanupInstalled;
+    @Nullable private Class<?> installedWidgetPage;
 
-    /**
-     * 宿主的原生小部件页每次建视图都 {@code new AppWidgetHost(ctx, 计数器++)}、分配一个新 id，
-     * 只有页面正常销毁才删。背屏中心进程被杀（更新模块、系统回收）时 id 就留在系统里越积越多。
-     * 模块的页建视图前，先把它这次要用的 hostId 下的旧 id 全删掉：同一进程里计数器只增不减，
-     * 这个 hostId 下已有的 id 只可能来自之前的进程。
-     */
-    private void ensureStaleIdCleanup(@NonNull Class<?> pageClass, @NonNull PageFactory factory) {
-        if (staleCleanupInstalled) return;
-        staleCleanupInstalled = true;
-        Field counter = null;
+    private boolean installWidgetPage(@NonNull Class<?> pageClass, @NonNull PageFactory factory) {
+        if (installedWidgetPage == pageClass) return true;
+        Field providerField = null;
         for (Field field : pageClass.getDeclaredFields()) {
-            if (Modifier.isStatic(field.getModifiers())
-                    && field.getType() == java.util.concurrent.atomic.AtomicInteger.class) {
-                counter = field;
-                break;
-            }
+            if (Modifier.isStatic(field.getModifiers()) || field.getType() != ComponentName.class) continue;
+            if (providerField != null) return false;
+            providerField = field;
         }
+        if (providerField == null) return false;
+        providerField.setAccessible(true);
+        Field provider = providerField;
         Method createView = null;
         for (Method method : pageClass.getDeclaredMethods()) {
             Class<?>[] params = method.getParameterTypes();
-            if (params.length == 1 && params[0] == Context.class && View.class.isAssignableFrom(method.getReturnType())) {
+            if (params.length == 1 && params[0] == Context.class && method.getReturnType() == View.class) {
+                if (createView != null) return false;
                 createView = method;
-                break;
             }
         }
-        if (counter == null || createView == null) {
-            module.log(Log.WARN, TAG, "Rear widget: stale id cleanup unavailable in " + pageClass.getName());
-            return;
-        }
-        counter.setAccessible(true);
-        Field hostCounter = counter;
-        module.hookMethodIfPresent(createView, "Widget page#" + createView.getName() + " stale ids", chain -> {
-            Object context = chain.getArgs().isEmpty() ? null : chain.getArgs().get(0);
-            if (context instanceof Context && isModulePage(chain.getThisObject(), factory)) {
-                try {
-                    int hostId = ((java.util.concurrent.atomic.AtomicInteger) hostCounter.get(null)).get();
-                    AppWidgetHost host = new AppWidgetHost((Context) context, hostId);
-                    int stale = host.getAppWidgetIds().length;
-                    if (stale > 0) {
-                        host.deleteHost();
-                        module.log(Log.INFO, TAG, "Rear widget: removed " + stale + " stale ids of host " + hostId);
-                    }
-                } catch (Throwable error) {
-                    module.log(Log.WARN, TAG, "Rear widget stale id cleanup failed", error);
-                }
-            }
-            return chain.proceed();
+        boolean installed = module.hookMethodIfPresent(createView, "Rear widget page view", chain -> {
+            // 面板会用模型另建显示页，两个页面共用模型中的模块标记。
+            Object page = chain.getThisObject();
+            if (!isModulePage(page, factory)) return chain.proceed();
+            ComponentName component = (ComponentName) provider.get(page);
+            Context context = (Context) chain.getArgs().get(0);
+            return bindings(context).page(widgetContext(context), component);
         });
+        if (installed) installedWidgetPage = pageClass;
+        return installed;
+    }
+
+    private RearWidgetBindings bindings(Context context) {
+        if (bindings == null) {
+            bindings = new RearWidgetBindings(context.getApplicationContext(), module, view -> {
+                synchronized (hostViews) {
+                    hostViews.put(view, Boolean.TRUE);
+                }
+            });
+        }
+        return bindings;
     }
 
     @Nullable
@@ -488,6 +452,18 @@ public final class RearAppWidgetHooks {
 
     // ---- 即时同步 ----
 
+    /** Android 在当前用户首次解锁后才允许宿主分配 AppWidget ID。 */
+    private boolean widgetsAvailable(@Nullable Context context) {
+        if (context == null) return false;
+        try {
+            UserManager users = context.getSystemService(UserManager.class);
+            return users != null && users.isUserUnlocked();
+        } catch (RuntimeException error) {
+            module.log(Log.WARN, TAG, "Rear widget user state unavailable", error);
+            return false;
+        }
+    }
+
     private void ensureReceiver(@Nullable Context context) {
         if (context == null) return;
         synchronized (this) {
@@ -502,15 +478,20 @@ public final class RearAppWidgetHooks {
             BroadcastReceiver next = new BroadcastReceiver() {
                 @Override
                 public void onReceive(Context c, Intent intent) {
+                    if (Intent.ACTION_USER_UNLOCKED.equals(intent.getAction())) {
+                        module.log(Log.INFO, TAG, "Rear widget: restoring after user unlock");
+                        reapply();
+                        return;
+                    }
                     if (!Constants.ACTION_SYNC_REAR_WIDGETS.equals(intent.getAction())) return;
-                    String value = intent.getStringExtra(Constants.EXTRA_PREFERENCE_VALUE);
-                    if (value != null) pushedRaw = value;
                     reapply();
                 }
             };
             try {
-                // 只收持有模块签名权限的发送方（模块 App 自己）。
-                context.registerReceiver(next, new IntentFilter(Constants.ACTION_SYNC_REAR_WIDGETS),
+                // 首次解锁广播由系统发送；选择变更广播需要模块签名权限。
+                IntentFilter filter = new IntentFilter(Constants.ACTION_SYNC_REAR_WIDGETS);
+                filter.addAction(Intent.ACTION_USER_UNLOCKED);
+                context.registerReceiver(next, filter,
                         Constants.PERMISSION_SYNC_HOST, null, Context.RECEIVER_EXPORTED);
                 receiver = next;
                 receiverContext = new WeakReference<>(context);
@@ -533,6 +514,17 @@ public final class RearAppWidgetHooks {
             }
             Method method = updateMethod;
             if (panel == null || base == null || method == null) return;
+            if (panel instanceof View) {
+                Context context = ((View) panel).getContext();
+                if (!widgetsAvailable(context)) return;
+                String raw = PrefsBridge.readRearAppWidgetsForHook(module);
+                if (raw == null) return;
+                try {
+                    bindings(context).retainSelected(RearWidgetList.parse(raw));
+                } catch (Exception error) {
+                    module.log(Log.WARN, TAG, "Rear widget binding cleanup failed", error);
+                }
+            }
             try {
                 method.invoke(panel, source, new ArrayList<>(base));
             } catch (Throwable error) {
@@ -657,39 +649,6 @@ public final class RearAppWidgetHooks {
             }
         }
         return false;
-    }
-
-    private void installHostViewHook() {
-        Method createView = findDeclaredMethod(AppWidgetHost.class, "createView",
-                Context.class, int.class, AppWidgetProviderInfo.class);
-        module.hookMethodIfPresent(createView, "AppWidgetHost#createView", chain -> {
-            Object info = chain.getArgs().size() > 2 ? chain.getArgs().get(2) : null;
-            Object context = chain.getArgs().isEmpty() ? null : chain.getArgs().get(0);
-            if (!isSelected(info) || !(context instanceof Context)) return chain.proceed();
-            Object[] args = chain.getArgs().toArray();
-            args[0] = widgetContext((Context) context);
-            Object result = chain.proceed(args);
-            if (result instanceof AppWidgetHostView) {
-                synchronized (hostViews) {
-                    hostViews.put((AppWidgetHostView) result, Boolean.TRUE);
-                }
-            }
-            return result;
-        });
-        // 模块的小部件换成按自然尺寸排版、等比缩放进卡片安全区的视图。
-        Method onCreateView = findDeclaredMethod(AppWidgetHost.class, "onCreateView",
-                Context.class, int.class, AppWidgetProviderInfo.class);
-        module.hookMethodIfPresent(onCreateView, "AppWidgetHost#onCreateView", chain -> {
-            Object info = chain.getArgs().size() > 2 ? chain.getArgs().get(2) : null;
-            Object context = chain.getArgs().isEmpty() ? null : chain.getArgs().get(0);
-            if (!isSelected(info) || !(context instanceof Context)) return chain.proceed();
-            return new RearWidgetHostView((Context) context);
-        });
-    }
-
-    private boolean isSelected(@Nullable Object info) {
-        return info instanceof AppWidgetProviderInfo && ((AppWidgetProviderInfo) info).provider != null
-                && selected.contains(((AppWidgetProviderInfo) info).provider.flattenToString());
     }
 
     /**

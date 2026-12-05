@@ -1,6 +1,7 @@
 package hook.HyperBackscreen.bridge;
 
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.annotation.SuppressLint;
 import android.net.Uri;
@@ -499,7 +500,10 @@ public final class PrefsBridge {
                     Log.w(TAG, "Remote write failed for " + key, error);
                     saved = false;
                 }
-                if (saved) clearPendingIfUnchanged(localPrefs, key, value);
+                if (saved) {
+                    clearPendingIfUnchanged(localPrefs, key, value);
+                    if (Constants.KEY_REAR_APP_WIDGETS.equals(key)) notifyRearWidgets(context);
+                }
             });
         }
         DiagnosticLogStore.recordLocalAsync(context, "preference_write key=" + key
@@ -1238,6 +1242,10 @@ public final class PrefsBridge {
         writeStringFromUi(context, Constants.KEY_REAR_APP_WIDGETS, components);
     }
 
+    private static void notifyRearWidgets(Context context) {
+        context.sendBroadcast(new Intent(Constants.ACTION_SYNC_REAR_WIDGETS).setPackage(Constants.TARGET_PACKAGE));
+    }
+
     public static boolean readThemeSettingsShortcutForUi(@NonNull Context context) {
         return readForUi(context, Constants.KEY_THEME_SETTINGS_SHORTCUT, DEFAULT_THEME_SETTINGS_SHORTCUT);
     }
@@ -1537,9 +1545,14 @@ public final class PrefsBridge {
     }
 
     /** 背屏中心小部件页 Hook 用：用户选中的小部件列表原始串（未解析）。 */
-    @NonNull
+    @Nullable
     public static String readRearAppWidgetsForHook(@NonNull XposedModule module) {
-        return readStringForHook(module, Constants.KEY_REAR_APP_WIDGETS, DEFAULT_REAR_APP_WIDGETS);
+        try {
+            return module.getRemotePreferences(Constants.PREF_GROUP).getString(Constants.KEY_REAR_APP_WIDGETS, null);
+        } catch (Throwable error) {
+            Log.w(TAG, "Cannot read rear widget selection", error);
+            return null;
+        }
     }
 
     /**
@@ -1889,7 +1902,11 @@ public final class PrefsBridge {
             flushUiStringPreference(localPrefs, remotePrefs, Constants.KEY_DOUBLE_TAP_WAKE_DISABLED_PACKAGES);
             flushUiStringPreference(localPrefs, remotePrefs, Constants.KEY_DOUBLE_TAP_SLEEP_DISABLED_PACKAGES);
             flushUiStringPreference(localPrefs, remotePrefs, Constants.KEY_MUSIC_WIDGET_WHITELIST_PACKAGES);
+            boolean pendingWidgets = localPrefs.contains(PENDING_UI_PREFIX + Constants.KEY_REAR_APP_WIDGETS);
             flushUiStringPreference(localPrefs, remotePrefs, Constants.KEY_REAR_APP_WIDGETS);
+            if (pendingWidgets && !localPrefs.contains(PENDING_UI_PREFIX + Constants.KEY_REAR_APP_WIDGETS)) {
+                notifyRearWidgets(context);
+            }
             flushUiStringPreference(localPrefs, remotePrefs, Constants.KEY_REAR_DESKTOP_FAVORITES);
             flushUiStringPreference(localPrefs, remotePrefs, Constants.KEY_REAR_DESKTOP_RECENTS);
             flushUiStringPreference(localPrefs, remotePrefs, Constants.KEY_BATTERY_COLOR_IDLE);
