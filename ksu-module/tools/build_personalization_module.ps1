@@ -8,7 +8,7 @@ $ErrorActionPreference = "Stop"
 $moduleId = "mibackscreen_18_personalization"
 $dataRoot = "/data/system/theme_magic/users/0/mibackscreen_18"
 $distRoot = Split-Path -Parent $PSScriptRoot
-$packagingRoot = Join-Path $distRoot "packaging\mibackscreen_18_personalization"
+$packagingRoot = Join-Path $distRoot "packaging\farside_18_personalization"
 
 if ([string]::IsNullOrWhiteSpace($RomRoot)) {
     $RomRoot = Join-Path $distRoot "rom_assets"
@@ -27,7 +27,7 @@ if ($modulePropText -notmatch '(?m)^version=(.+)$') {
     throw "module.prop is missing version"
 }
 $moduleVersion = $Matches[1].Trim()
-$zipPath = Join-Path $OutputRoot "MiBackscreen_v${moduleVersion}.zip"
+$zipPath = Join-Path $OutputRoot "Farside_v${moduleVersion}.zip"
 $stagePath = Join-Path $StageRoot ("${moduleId}_" + [guid]::NewGuid().ToString("N"))
 $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 

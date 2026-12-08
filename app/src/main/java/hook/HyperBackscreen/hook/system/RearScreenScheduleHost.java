@@ -64,7 +64,7 @@ final class RearScreenScheduleHost {
         synchronized (LOCK) {
             if (worker != null) return;
             stopRequested = false;
-            Thread thread = new Thread(() -> loop(module), "MiBackscreenRearSchedule");
+            Thread thread = new Thread(() -> loop(module), "FarsideRearSchedule");
             thread.setDaemon(true);
             thread.setPriority(Thread.MIN_PRIORITY);
             worker = thread;
@@ -230,7 +230,7 @@ final class RearScreenScheduleHost {
      * 用户自己双击唤醒仍然可用，不影响时间窗本身。
      */
     private static boolean wakeRearScreen(@NonNull XposedModule module) {
-        return requestRearWake(module, "MiBackscreenRearSchedule", "Rear screen schedule");
+        return requestRearWake(module, "FarsideRearSchedule", "Rear screen schedule");
     }
 
     /**

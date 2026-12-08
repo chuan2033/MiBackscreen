@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicReference
  * 写系统设置需要 root，失败静默降级（不影响模块偏好本身）。
  */
 internal object RearScreenTimeoutSync {
-    private const val TAG = "MiBackscreen"
+    private const val TAG = "Farside"
     private const val COMMAND_TIMEOUT_SECONDS = 10L
 
     /**
@@ -25,7 +25,7 @@ internal object RearScreenTimeoutSync {
      * su 卡在授权弹窗时也不会把别的后台任务挤爆。
      */
     private val executor = Executors.newSingleThreadExecutor { task ->
-        Thread(task, "MiBackscreen-timeout-sync").apply { isDaemon = true }
+        Thread(task, "Farside-timeout-sync").apply { isDaemon = true }
     }
 
     /** 只保留最新一次请求：su 阻塞期间连续改档位，排队中的旧值直接被新值覆盖。 */

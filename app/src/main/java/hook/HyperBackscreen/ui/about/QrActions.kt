@@ -13,7 +13,7 @@ import androidx.annotation.DrawableRes
  */
 internal object QrActions {
 
-    /** 把 drawable 资源写进相册 Pictures/MiBackscreen 目录；成功返回 true。 */
+    /** 把 drawable 资源写进相册 Pictures/Farside 目录；成功返回 true。 */
     fun saveToGallery(context: Context, @DrawableRes res: Int, displayName: String): Boolean {
         val resolver = context.contentResolver
         var uri: Uri? = null
@@ -24,7 +24,7 @@ internal object QrActions {
                 put(MediaStore.Images.Media.MIME_TYPE, mimeType)
                 put(
                     MediaStore.Images.Media.RELATIVE_PATH,
-                    Environment.DIRECTORY_PICTURES + "/MiBackscreen"
+                    Environment.DIRECTORY_PICTURES + "/Farside"
                 )
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }

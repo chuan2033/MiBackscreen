@@ -13,8 +13,8 @@ MODDIR=${0%/*}
 . "$MODDIR/lib.sh"
 ns_reexec "$@"
 
-APPINFO=$MIBACKSCREEN_APPINFO
-PARENT=$MIBACKSCREEN_CONFIG_DIR
+APPINFO=$FARSIDE_APPINFO
+PARENT=$FARSIDE_CONFIG_DIR
 
 echo "修好卡片写入：$APPINFO"
 echo
@@ -42,10 +42,10 @@ restorecon "$APPINFO" 2>/dev/null
 
 echo "已把属主从 $cur_uid 改为 $env_uid:$env_gid。"
 
-if [ -f "$MIBACKSCREEN_CONFIG_DIR/widget.json" ]; then
-    chown "$env_uid:$env_gid" "$MIBACKSCREEN_CONFIG_DIR/widget.json" 2>/dev/null
-    chmod 0644 "$MIBACKSCREEN_CONFIG_DIR/widget.json" 2>/dev/null
-    restorecon "$MIBACKSCREEN_CONFIG_DIR/widget.json" 2>/dev/null
+if [ -f "$FARSIDE_CONFIG_DIR/widget.json" ]; then
+    chown "$env_uid:$env_gid" "$FARSIDE_CONFIG_DIR/widget.json" 2>/dev/null
+    chmod 0644 "$FARSIDE_CONFIG_DIR/widget.json" 2>/dev/null
+    restorecon "$FARSIDE_CONFIG_DIR/widget.json" 2>/dev/null
     echo "widget.json 属主/权限已一并校正。"
 fi
 

@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # ============================================================================
-# MiBackscreen 背屏资源 · 诊断引擎
+# Farside 背屏资源 · 诊断引擎
 #
 # 只读。输出行协议供 WebUI 面板解析；--text 输出人类可读版（action.sh 用）。
 #
@@ -40,20 +40,20 @@ ns_reexec "$@"
 
 MODE="${1:-}"
 
-DATA_ROOT=$MIBACKSCREEN_DATA_ROOT
-APPINFO=$MIBACKSCREEN_APPINFO
-STATE_ROOT=$MIBACKSCREEN_STATE_ROOT
+DATA_ROOT=$FARSIDE_DATA_ROOT
+APPINFO=$FARSIDE_APPINFO
+STATE_ROOT=$FARSIDE_STATE_ROOT
 RUNLOG=$STATE_ROOT/service.log
 OWNED_IDS=$STATE_ROOT/appcard_owned_ids
 BASELINE_APPINFO=$STATE_ROOT/appInfo.baseline
 PATCHED_HASH=$STATE_ROOT/appInfo.patched.sha256
 
-MIBACKSCREEN_APP_DIR=$MIBACKSCREEN_APP
+FARSIDE_APP_DIR=$FARSIDE_APP
 PA_PKG=com.miui.personalassistant
 SSC_PKG=com.xiaomi.subscreencenter
 TM_PKG=com.android.thememanager
 
-OUT="$MIBACKSCREEN_TMP/status.$$.txt"
+OUT="$FARSIDE_TMP/status.$$.txt"
 : > "$OUT"
 
 # ------------------------------------------------------------------ 记录
@@ -92,7 +92,7 @@ perm_issues() {
 # ------------------------------------------------------------------ 文本模式辅助
 txt=0
 [ "$MODE" = "--text" ] && txt=1
-TXT="$MIBACKSCREEN_TMP/status.$$.text"
+TXT="$FARSIDE_TMP/status.$$.text"
 : > "$TXT"
 tline() { printf '%s\n' "$1" >> "$TXT"; }
 tgroup() { [ "$txt" = "1" ] && printf '\n【%s】\n' "$1" >> "$TXT"; }
@@ -231,7 +231,7 @@ esac
 tgroup "注入状态"
 
 LSP_LOG_DIR=/data/adb/lspd/log
-LSP_LOAD_TMP="$MIBACKSCREEN_TMP/lsp_load.$$"
+LSP_LOAD_TMP="$FARSIDE_TMP/lsp_load.$$"
 : > "$LSP_LOAD_TMP"
 LSP_LOGS=$(ls -t "$LSP_LOG_DIR"/modules_*.log 2>/dev/null | head -3)
 # 「日志不可读」和「日志里没有本模块」是两回事，必须分开：
@@ -239,7 +239,7 @@ LSP_LOGS=$(ls -t "$LSP_LOG_DIR"/modules_*.log 2>/dev/null | head -3)
 LSP_AVAILABLE=0
 [ -n "$LSP_LOGS" ] && LSP_AVAILABLE=1
 for _f in $LSP_LOGS; do
-    grep -a "$MIBACKSCREEN_APP.*onModuleLoaded" "$_f" 2>/dev/null >> "$LSP_LOAD_TMP"
+    grep -a "$FARSIDE_APP.*onModuleLoaded" "$_f" 2>/dev/null >> "$LSP_LOAD_TMP"
 done
 # 该 pid 是否加载过本模块（日志行首两列是 pid/tid，包名在同一条记录里，避免 pid 复用误判）
 has_pid_load() {
@@ -257,7 +257,7 @@ proc_start_epoch() {
     echo $(( $(date +%s) - _up + _st / _hz ))
 }
 
-MODULE_APK=$(pm path "$MIBACKSCREEN_APP" 2>/dev/null | head -1 | sed 's/^package://')
+MODULE_APK=$(pm path "$FARSIDE_APP" 2>/dev/null | head -1 | sed 's/^package://')
 MODULE_APK_MTIME=$(stat -c %Y "$MODULE_APK" 2>/dev/null)
 
 for spec in "$PA_PKG|应用卡中心|pa" \
@@ -280,7 +280,7 @@ for spec in "$PA_PKG|应用卡中心|pa" \
     for hp in $hpids; do
         if [ -z "$hit_pid" ] && has_pid_load "$hp" "$hpkg"; then hit_pid=$hp; fi
         if [ -z "$maps_pid" ] \
-            && grep -a -q "$MIBACKSCREEN_APP" "/proc/$hp/maps" 2>/dev/null; then maps_pid=$hp; fi
+            && grep -a -q "$FARSIDE_APP" "/proc/$hp/maps" 2>/dev/null; then maps_pid=$hp; fi
         hs=$(proc_start_epoch "$hp")
         if is_num "$hs" && { [ -z "$old_start" ] || [ "$hs" -lt "$old_start" ]; }; then
             old_start=$hs; old_pid=$hp
@@ -409,7 +409,7 @@ card_check f05e6e29-5eeb-573c-bf31-f1da128f2b5f 股票行情   com.miui.personal
 tgroup "背屏中心"
 if [ -f "$APPINFO" ]; then
     au=$(stat -c %u "$APPINFO" 2>/dev/null)
-    env_uid=$(stat -c %u "$MIBACKSCREEN_CONFIG_DIR" 2>/dev/null)
+    env_uid=$(stat -c %u "$FARSIDE_CONFIG_DIR" 2>/dev/null)
     n_all=$(grep -ao '"resId"' "$APPINFO" 2>/dev/null | wc -l | tr -d ' ')
     n_mod=0
     for id in 1c922ed0-d694-508e-8de9-2d8b2ebf59a5 36b61506-b02b-5f68-aaa9-7977f6804281 \
@@ -440,7 +440,7 @@ fi
 # 背屏里自然一张 AI 卡都不显示 ——「点应用失败」的真实原因常在这一层。
 # 属主是决定项；0777 只是照抄正常机器的基线（只改权限不改属主，治不好）。
 tgroup "AI 应用卡"
-AIAPP=$MIBACKSCREEN_AIAPP_DIR
+AIAPP=$FARSIDE_AIAPP_DIR
 if [ -d "$AIAPP" ]; then
     a_owner=$(stat -c '%U:%G' "$AIAPP" 2>/dev/null)
     a_uid=$(stat -c '%u' "$AIAPP" 2>/dev/null)

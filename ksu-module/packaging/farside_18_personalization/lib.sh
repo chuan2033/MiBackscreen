@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # ============================================================================
-# MiBackscreen 附加模块 · 共享库
+# Farside 附加模块 · 共享库
 #
 # 被 status.sh / action.sh / fix-*.sh 共同 source：
 #   · 路径常量
@@ -13,28 +13,28 @@ MODDIR=${MODDIR:-${0%/*}}
 [ -f "$MODDIR/module.prop" ] || MODDIR=/data/adb/modules/mibackscreen_18_personalization
 
 # ---- 路径常量 ---------------------------------------------------------------
-MIBACKSCREEN_MODID=mibackscreen_18_personalization
-MIBACKSCREEN_DATA_ROOT=/data/system/theme_magic/users/0/mibackscreen_18
-MIBACKSCREEN_DATA_PARENT=/data/system/theme_magic/users/0
-MIBACKSCREEN_CONFIG_DIR=/data/system/theme_magic/users/0/subscreencenter/config
-MIBACKSCREEN_APPINFO=$MIBACKSCREEN_CONFIG_DIR/appInfo.json
+FARSIDE_MODID=mibackscreen_18_personalization
+FARSIDE_DATA_ROOT=/data/system/theme_magic/users/0/mibackscreen_18
+FARSIDE_DATA_PARENT=/data/system/theme_magic/users/0
+FARSIDE_CONFIG_DIR=/data/system/theme_magic/users/0/subscreencenter/config
+FARSIDE_APPINFO=$FARSIDE_CONFIG_DIR/appInfo.json
 # AI 生成应用卡的资源根目录：主题商店以 system_theme 身份往这里写，
 # 属主一旦被外部 root 操作改成 root，下载回来的卡就一张都落不了盘（见 status.sh 第 8 段）
-MIBACKSCREEN_AIAPP_DIR=$MIBACKSCREEN_DATA_PARENT/rearScreenAiApp_Theme
-MIBACKSCREEN_STATE_ROOT=/data/adb/mibackscreen_18_personalization_state
-MIBACKSCREEN_APP=hook.HyperBackscreen
-MIBACKSCREEN_LOG=/data/local/tmp/mibackscreen_personalization.log
+FARSIDE_AIAPP_DIR=$FARSIDE_DATA_PARENT/rearScreenAiApp_Theme
+FARSIDE_STATE_ROOT=/data/adb/mibackscreen_18_personalization_state
+FARSIDE_APP=hook.HyperBackscreen
+FARSIDE_LOG=/data/local/tmp/mibackscreen_personalization.log
 
 # 工作目录：优先 /data/local/tmp，退回模块目录
-MIBACKSCREEN_TMP=/data/local/tmp
-[ -d "$MIBACKSCREEN_TMP" ] || MIBACKSCREEN_TMP="$MODDIR"
-export MIBACKSCREEN_MODID MIBACKSCREEN_DATA_ROOT MIBACKSCREEN_DATA_PARENT \
-       MIBACKSCREEN_CONFIG_DIR MIBACKSCREEN_APPINFO MIBACKSCREEN_STATE_ROOT \
-       MIBACKSCREEN_APP MIBACKSCREEN_LOG MIBACKSCREEN_TMP MIBACKSCREEN_AIAPP_DIR
+FARSIDE_TMP=/data/local/tmp
+[ -d "$FARSIDE_TMP" ] || FARSIDE_TMP="$MODDIR"
+export FARSIDE_MODID FARSIDE_DATA_ROOT FARSIDE_DATA_PARENT \
+       FARSIDE_CONFIG_DIR FARSIDE_APPINFO FARSIDE_STATE_ROOT \
+       FARSIDE_APP FARSIDE_LOG FARSIDE_TMP FARSIDE_AIAPP_DIR
 
 # ---- 日志 -------------------------------------------------------------------
 klog() {
-    printf '%s %s\n' "$(date '+%H:%M:%S')" "$*" >> "$MIBACKSCREEN_LOG" 2>/dev/null
+    printf '%s %s\n' "$(date '+%H:%M:%S')" "$*" >> "$FARSIDE_LOG" 2>/dev/null
 }
 
 # ---- mount namespace 修正 ---------------------------------------------------
@@ -83,7 +83,7 @@ _nsenter() {
 }
 
 ns_reexec() {
-    [ -n "$MIBACKSCREEN_NS_FIXED" ] && return 0
+    [ -n "$FARSIDE_NS_FIXED" ] && return 0
     n=$(ls /data/data 2>/dev/null | wc -l)
     [ "${n:-0}" -ge 100 ] && return 0            # 视图正常，无事发生
 
@@ -100,8 +100,8 @@ ns_reexec() {
         *) _self="$(pwd)/$_self" ;;
     esac
 
-    MIBACKSCREEN_NS_FIXED=1
-    export MIBACKSCREEN_NS_FIXED
+    FARSIDE_NS_FIXED=1
+    export FARSIDE_NS_FIXED
     if [ -n "$NS_APPLET" ]; then
         exec "$NS_BIN" "$NS_APPLET" -t 1 -m -- sh "$_self" "$@"
     else
@@ -110,7 +110,7 @@ ns_reexec() {
 }
 
 # 视图是否曾被隔离（status.sh 据此提示用户）
-ns_was_isolated() { [ -n "$MIBACKSCREEN_NS_FIXED" ] && echo 1 || echo 0; }
+ns_was_isolated() { [ -n "$FARSIDE_NS_FIXED" ] && echo 1 || echo 0; }
 
 # 视图是否仍然隔离（重跑后仍 <100 项）
 ns_still_isolated() {

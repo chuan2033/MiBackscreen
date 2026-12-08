@@ -195,7 +195,7 @@ internal fun LogExportPopup(
 
 private fun copyToClipboard(context: Context, text: String) {
     context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(
-        ClipData.newPlainText("MiBackscreen log", text)
+        ClipData.newPlainText("Farside log", text)
     )
 }
 

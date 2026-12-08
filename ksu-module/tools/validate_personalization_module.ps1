@@ -215,7 +215,7 @@ try {
     $moduleProp = Read-ZipText -Archive $archive -Name "module.prop"
     # version / versionCode 期望值从打包源文件读取（与构建脚本同源），升版本只改 module.prop.
     # id 是模块身份，保持固定断言.
-    $sourceModulePropPath = Join-Path (Split-Path -Parent $PSScriptRoot) "packaging\mibackscreen_18_personalization\module.prop"
+    $sourceModulePropPath = Join-Path (Split-Path -Parent $PSScriptRoot) "packaging\farside_18_personalization\module.prop"
     Require-File $sourceModulePropPath
     $sourceModuleProp = Get-Content -Raw -Encoding UTF8 -LiteralPath $sourceModulePropPath
     if ($sourceModuleProp -notmatch '(?m)^version=(.+)$') {

@@ -25,7 +25,7 @@
 
 MODDIR=${0%/*}
 MODID=mibackscreen_18_personalization
-TAG=MiBackscreenKsu
+TAG=FarsideKsu
 DATA_ROOT=/data/system/theme_magic/users/0/mibackscreen_18
 DATA_PARENT=${DATA_ROOT%/*}
 CONFIG_DIR=/data/system/theme_magic/users/0/subscreencenter/config
@@ -133,7 +133,7 @@ if [ "$MODDIR" != "$RETRY_DIR" ] && mkdir -p "$RETRY_DIR" 2>/dev/null; then
     chmod 0700 "$RETRY_DIR" 2>/dev/null
 fi
 {
-    echo "MiBackscreen 附加资源模块卸载时没能把 appInfo.json 清理干净。"
+    echo "Farside 附加资源模块卸载时没能把 appInfo.json 清理干净。"
     echo "time=$(date '+%Y-%m-%d %H:%M:%S')"
     echo "reason=${APPINFO_ERR:-unknown}"
     echo

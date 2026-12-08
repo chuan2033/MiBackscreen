@@ -18,7 +18,7 @@ MODDIR=${0%/*}
 . "$MODDIR/lib.sh"
 ns_reexec "$@"
 
-D=$MIBACKSCREEN_AIAPP_DIR
+D=$FARSIDE_AIAPP_DIR
 WANT=system_theme:system_theme
 
 echo "修好 AI 卡目录：$D"

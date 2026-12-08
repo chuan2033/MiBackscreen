@@ -11,9 +11,9 @@ internal object RearRecordScripts {
     const val MAX_DURATION_SECONDS = 180L
     const val WAKE_INTERVAL_SECONDS = 5
 
-    const val UID_MARKER = "__MIBS_UID__"
-    const val DISPLAY_MARKER = "__MIBS_DISPLAY__"
-    const val SURFACE_FLINGER_MARKER = "__MIBS_SURFACEFLINGER__"
+    const val UID_MARKER = "__FARSIDE_UID__"
+    const val DISPLAY_MARKER = "__FARSIDE_DISPLAY__"
+    const val SURFACE_FLINGER_MARKER = "__FARSIDE_SURFACEFLINGER__"
     val RESOLVE = """echo "$UID_MARKER=${'$'}(id -u)"
 echo "$DISPLAY_MARKER"
 dumpsys display 2>/dev/null | grep -F 'DisplayInfo{'

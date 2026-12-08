@@ -47,7 +47,7 @@ internal enum class ScopeState(@get:StringRes val descriptionRes: Int) {
     NOT_IN_SCOPE(R.string.scope_state_not_in_scope),
 }
 
-private const val TAG = "MiBackscreen"
+private const val TAG = "Farside"
 
 private data class ScopeDefinition(
     val packageName: String,

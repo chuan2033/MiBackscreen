@@ -34,13 +34,13 @@ import java.util.concurrent.TimeUnit
  * 只备份偏好，不动 data-root 资源与 appInfo 索引 —— 那些由 KSU 模块安装时重建。
  */
 internal object PreferencesBackup {
-    const val FILE_NAME = "MiBackscreen-config.json"
+    const val FILE_NAME = "Farside-config.json"
 
     private const val FORMAT = "mibackscreen-preferences"
     private const val VERSION = 1
     private const val MAX_READ_BYTES = 256 * 1024
     private const val COMMAND_TIMEOUT_SECONDS = 20L
-    private const val WRITE_MARKER = "__MIBS_WRITTEN__"
+    private const val WRITE_MARKER = "__FARSIDE_WRITTEN__"
     private val compactJson = Json { prettyPrint = false }
     private val prettyJson = Json { prettyPrint = true }
 

@@ -532,7 +532,7 @@ internal object TargetResolver {
             } finally {
                 synchronized(cacheFlushLock) { cacheFlushScheduled = false }
             }
-        }, "MiBackscreenTargetCache").apply {
+        }, "FarsideTargetCache").apply {
             isDaemon = true
             start()
         }

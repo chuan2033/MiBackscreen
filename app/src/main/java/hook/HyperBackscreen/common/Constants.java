@@ -649,7 +649,7 @@ public final class Constants {
     public static final String PERSONAL_ASSISTANT_REAR_MODEL = THEME_REAR_MODEL;
 
     // logcat 过滤用：旧名 RearScreenLongPressToggle 仅覆盖长按开关，已不符实际功能范围
-    public static final String LOG_TAG = "MiBackscreen";
+    public static final String LOG_TAG = "Farside";
 
     private Constants() {
     }

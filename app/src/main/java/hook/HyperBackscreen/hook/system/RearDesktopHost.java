@@ -422,7 +422,7 @@ final class RearDesktopHost {
             apply(SESSION.onLaunchFailed(sessionId, EndReason.LAUNCH_FAILED));
             return;
         }
-        if (module != null) RearScreenScheduleHost.requestRearWake(module, "MiBackscreenRearDesktop", LOG_LABEL);
+        if (module != null) RearScreenScheduleHost.requestRearWake(module, "FarsideRearDesktop", LOG_LABEL);
         postAt(() -> apply(SESSION.onTimeout(sessionId, SystemClock.elapsedRealtime())), SESSION.deadline());
         scheduleCheck(TRANSITION_POLL_MS);
     }

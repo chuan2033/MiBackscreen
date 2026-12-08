@@ -23,7 +23,7 @@ import java.util.zip.ZipOutputStream;
 import hook.HyperBackscreen.common.Constants;
 import hook.HyperBackscreen.panel.SwipePanelHost;
 /**
- * 背屏上滑面板里的 MiBackscreen 官方应用卡。
+ * 背屏上滑面板里的 Farside 官方应用卡。
  *
  * 面板条目是 {@code e2.a}：{@code a}=名称、{@code c}=多语言名称表、{@code e}=图标路径、
  * {@code g}/{@code h}=明暗预览图、{@code l}=bindApp、{@code k}=appCardType、{@code m}=Intent，
@@ -291,8 +291,8 @@ public final class PanelAppCard {
                 + "<osVersion>3</osVersion>\n"
                 + "<version><![CDATA[1]]></version>\n"
                 + "<uiVersion>15</uiVersion>\n"
-                + "<author><![CDATA[MiBackscreen]]></author>\n"
-                + "<designer><![CDATA[MiBackscreen]]></designer>\n"
+                + "<author><![CDATA[Farside]]></author>\n"
+                + "<designer><![CDATA[Farside]]></designer>\n"
                 + "<title><![CDATA[" + cdata(title) + "]]></title>\n"
                 + "<description><![CDATA[" + cdata(description) + "]]></description>\n"
                 + "<appName><![CDATA[" + cdata(title) + "]]></appName>\n"
@@ -307,8 +307,8 @@ public final class PanelAppCard {
                 + "<rearScreenVersion>0</rearScreenVersion>\n"
                 + "<thmAppVersion>0</thmAppVersion>\n"
                 + "<deviceRelatedRearScreen>popsicle:rearscreen</deviceRelatedRearScreen>\n"
-                + "<authors><author locale=\"zh_CN\"><![CDATA[MiBackscreen]]></author></authors>\n"
-                + "<designers><designer locale=\"zh_CN\"><![CDATA[MiBackscreen]]></designer></designers>\n"
+                + "<authors><author locale=\"zh_CN\"><![CDATA[Farside]]></author></authors>\n"
+                + "<designers><designer locale=\"zh_CN\"><![CDATA[Farside]]></designer></designers>\n"
                 + "<titles><title locale=\"zh_CN\"><![CDATA[" + cdata(title) + "]]></title></titles>\n"
                 + "<descriptions><description locale=\"zh_CN\"><![CDATA[" + cdata(description)
                 + "]]></description></descriptions>\n"
@@ -333,8 +333,8 @@ public final class PanelAppCard {
                     .put("fallback", description)
                     .put("zh_CN", description);
             org.json.JSONObject authorMap = new org.json.JSONObject()
-                    .put("fallback", "MiBackscreen")
-                    .put("zh_CN", "MiBackscreen");
+                    .put("fallback", "Farside")
+                    .put("zh_CN", "Farside");
             org.json.JSONObject meta = new org.json.JSONObject()
                     .put("authorMap", authorMap)
                     .put("autoTheme", false)

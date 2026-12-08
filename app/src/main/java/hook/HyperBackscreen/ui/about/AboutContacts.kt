@@ -119,7 +119,7 @@ private object GitHubProfiles {
             connection.connectTimeout = TIMEOUT_MS
             connection.readTimeout = TIMEOUT_MS
             connection.setRequestProperty("Accept", "application/vnd.github+json")
-            connection.setRequestProperty("User-Agent", "MiBackscreen")
+            connection.setRequestProperty("User-Agent", "Farside")
             check(connection.responseCode == HttpURLConnection.HTTP_OK) { "HTTP ${connection.responseCode}" }
             return connection.inputStream.bufferedReader().use { it.readText() }
         } finally {

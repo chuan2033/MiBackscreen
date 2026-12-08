@@ -121,7 +121,7 @@ public final class PersonalAssistantHooks {
     }
 
     /**
-     * 「我的应用卡」点进 MiBackscreen 卡片后，详情页由智能助理显示预览图。它用 Glide 按<b>文件路径</b>
+     * 「我的应用卡」点进 Farside 卡片后，详情页由智能助理显示预览图。它用 Glide 按<b>文件路径</b>
      * 缓存图片（没有带修改时间的签名），而模块每次面板设置变化都在同一路径重画预览 PNG，
      * 所以列表里的小卡片已经是新面板，详情页却一直拿缓存里的旧图。
      *
@@ -171,7 +171,7 @@ public final class PersonalAssistantHooks {
                 } catch (Throwable error) {
                     module.log(Log.WARN, Constants.LOG_TAG, "Glide disk cache clear failed", error);
                 }
-            }, "MiBackscreen-GlideClear");
+            }, "Farside-GlideClear");
             clearer.start();
             // 等磁盘缓存清完再让详情页去加载，否则它可能抢先读到旧缓存；缓存只有几 MB，通常几十毫秒。
             clearer.join(PANEL_PREVIEW_CLEAR_WAIT_MILLIS);

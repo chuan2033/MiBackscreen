@@ -1148,13 +1148,13 @@ public final class ThemeManagerHooks {
         }
         if (shouldInsertModule) {
             Object shortcut = createThemeSettingsShortcutController(
-                    context, classLoader, "MiBackscreen", moduleSettingsIntent());
+                    context, classLoader, "Farside", moduleSettingsIntent());
             if (shortcut != null) {
                 int insertionIndex = insertionIndexes.get(nextSlot);
                 copy.add(Math.min(insertionIndex, copy.size()), shortcut);
                 themeSettingsShortcutControllers.add(shortcut);
                 module.log(Log.INFO, Constants.LOG_TAG,
-                        "MiBackscreen theme settings entry inserted after "
+                        "Farside theme settings entry inserted after "
                                 + keys.get(insertionIndexes.get(0) - 1));
             }
         }
@@ -1341,7 +1341,7 @@ public final class ThemeManagerHooks {
         if (titleId != 0) {
             View titleView = row.findViewById(titleId);
             if (titleView instanceof TextView) {
-                ((TextView) titleView).setText("MiBackscreen");
+                ((TextView) titleView).setText("Farside");
             }
         }
         if (iconId != 0) {
@@ -1361,7 +1361,7 @@ public final class ThemeManagerHooks {
                 v.getContext().startActivity(moduleSettingsIntent());
             } catch (Throwable e) {
                 module.log(Log.WARN, Constants.LOG_TAG,
-                        "MiBackscreen theme settings entry launch failed", e);
+                        "Farside theme settings entry launch failed", e);
                 ModuleStrings.showOpenFailure(v.getContext());
             }
         });

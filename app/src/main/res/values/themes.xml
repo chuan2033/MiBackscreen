@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.MiBackscreen" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.Farside" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">#f7f7f7</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:statusBarColor">@android:color/transparent</item>

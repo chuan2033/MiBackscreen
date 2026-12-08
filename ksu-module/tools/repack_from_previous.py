@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""用上一版交付包里的 ROM 产物 + 当前模块脚本重新打包（Linux / macOS 可用，不需要 ROM 与 PowerShell）。
+"""用上一版交付包里的 ROM 产物 + 当前模块脚本重新打包（不需要 ROM 与 PowerShell）。
 
 适用场景：只改了 packaging/ 下的脚本、webroot 或 module.prop，ROM 资源没变。
 ROM 生成的部分（mibackscreen_resources/、appcard_entries/、appcard_appInfo_patch.json）从上一版包里
@@ -9,10 +9,10 @@ ROM 生成的部分（mibackscreen_resources/、appcard_entries/、appcard_appIn
   - *.sh 与 update-binary 在 zip 里是 0755，其余 0644。
 打完后按 validate_personalization_module.ps1 的规则做校验（ROM 哈希一项改为「与上一版包逐字节一致」）。
 
-ROM 有更新时仍要在 Windows 上用 build_personalization_module.ps1 从 ROM 构建。
+ROM 有更新时用 build_personalization_module.ps1 从 ROM 构建。
 
 用法（在仓库根目录）：
-  python3 ksu-module/tools/repack_from_previous.py --base ksu-module/out/MiBackscreen_v1.3.zip
+  python ksu-module/tools/repack_from_previous.py --base <上一版模块包路径>
 """
 import argparse
 import hashlib
@@ -24,7 +24,7 @@ import zipfile
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 KSU = os.path.dirname(TOOLS)
-PACKAGING = os.path.join(KSU, "packaging", "mibackscreen_18_personalization")
+PACKAGING = os.path.join(KSU, "packaging", "farside_18_personalization")
 BUILD_PS1 = os.path.join(TOOLS, "build_personalization_module.ps1")
 MODULE_ID = "mibackscreen_18_personalization"
 DATA_ROOT = "/data/system/theme_magic/users/0/mibackscreen_18"
@@ -81,7 +81,7 @@ def build(base_path, out_dir):
     prop_src = open(os.path.join(PACKAGING, "module.prop"), "rb").read()
     props = read_prop(normalize_text(prop_src))
     version = props.get("version") or fail("module.prop is missing version")
-    out_path = os.path.join(out_dir, "MiBackscreen_v%s.zip" % version)
+    out_path = os.path.join(out_dir, "Farside_v%s.zip" % version)
     if os.path.abspath(out_path) == os.path.abspath(base_path):
         fail("output would overwrite the base package; bump version in module.prop first")
 

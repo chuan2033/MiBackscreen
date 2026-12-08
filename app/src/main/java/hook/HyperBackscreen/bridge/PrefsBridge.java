@@ -70,7 +70,7 @@ public final class PrefsBridge {
      */
     private static final java.util.concurrent.ExecutorService REMOTE_WRITER =
             java.util.concurrent.Executors.newSingleThreadExecutor(task -> {
-                Thread thread = new Thread(task, "MiBackscreen-prefs");
+                Thread thread = new Thread(task, "Farside-prefs");
                 thread.setDaemon(true);
                 return thread;
             });

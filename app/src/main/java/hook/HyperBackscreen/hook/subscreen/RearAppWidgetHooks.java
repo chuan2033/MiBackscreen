@@ -269,7 +269,7 @@ public final class RearAppWidgetHooks {
                         if (m.getReturnType() == boolean.class) return false;
                         if ("hashCode".equals(m.getName())) return System.identityHashCode(proxy);
                         if ("equals".equals(m.getName())) return a != null && a.length == 1 && a[0] == proxy;
-                        if ("toString".equals(m.getName())) return "MiBackscreenCardState";
+                        if ("toString".equals(m.getName())) return "FarsideCardState";
                         return null;
                     });
             module.hookMethodIfPresent(method, "Page#" + method.getName() + " card state", chain -> {

@@ -88,7 +88,7 @@
     <string name="config_backup_done_overwrite">已备份 %1$d 项配置，覆盖了 %2$s 的备份</string>
     <string name="config_backup_failed">备份失败：需要 root 权限写入手机存储根目录</string>
     <string name="config_restore_done">已恢复 %1$d 项配置（备份时间 %2$s）</string>
-    <string name="config_restore_failed">恢复失败：所选文件不是 MiBackscreen 的配置备份，或内容无法识别</string>
+    <string name="config_restore_failed">恢复失败：所选文件不是 Farside 的配置备份，或内容无法识别</string>
     <string name="config_restore_picker_failed">无法打开文件选择器</string>
     <plurals name="enabled_function_count">
         <item quantity="other">已开启 %1$d 项功能</item>
@@ -152,7 +152,7 @@
     <string name="config_module_entry_disabled">禁用</string>
     <string name="config_module_entry_theme_settings">妙享背屏</string>
     <string name="config_enable_app_card_title">添加到我的应用卡</string>
-    <string name="config_enable_app_card_summary">恢复 MiBackscreen 背屏快捷面板入口</string>
+    <string name="config_enable_app_card_summary">恢复 Farside 背屏快捷面板入口</string>
     <string name="config_hide_launcher_icon">隐藏桌面图标</string>
     <string name="config_bottom_bar_style_title">底栏样式</string>
     <string name="config_bottom_bar_style_standard">标准底栏</string>
@@ -334,7 +334,7 @@
     <!-- 背屏录屏 -->
     <string name="rear_record_title">背屏录屏</string>
     <string name="rear_record_state_recording">录制中</string>
-    <string name="rear_record_idle_summary">视频保存到 Movies/MiBackscreen</string>
+    <string name="rear_record_idle_summary">视频保存到 Movies/Farside</string>
     <string name="rear_record_starting">正在准备…</string>
     <string name="rear_record_recording">%1$s / %2$s</string>
     <string name="rear_record_saving">正在保存…</string>
@@ -392,8 +392,8 @@
     <string name="rear_live_update_demo_send">发送两分钟演示通知</string>
     <string name="rear_live_update_demo_stop">结束演示</string>
     <string name="rear_live_update_demo_posted">演示通知已发布</string>
-    <string name="rear_live_update_demo_permission">请允许 MiBackscreen 显示通知</string>
-    <string name="rear_live_update_demo_promotion">请在系统设置中允许 MiBackscreen 发布实时通知</string>
+    <string name="rear_live_update_demo_permission">请允许 Farside 显示通知</string>
+    <string name="rear_live_update_demo_promotion">请在系统设置中允许 Farside 发布实时通知</string>
     <string name="rear_live_update_demo_invalid">系统未接受这条实时通知的格式</string>
     <string name="rear_live_update_demo_failed">演示通知发布失败</string>
     <!-- 应用投放到背屏 / 拉回主屏 -->
@@ -415,8 +415,8 @@
     <string name="rear_cast_locked">请先解锁手机</string>
     <string name="rear_cast_denied">请求被系统拒绝</string>
     <string name="rear_cast_move_failed">移动应用失败</string>
-    <string name="rear_record_tile_label">MiBackscreen 背屏录屏</string>
-    <string name="rear_cast_tile_label">MiBackscreen 投到背屏</string>
+    <string name="rear_record_tile_label">Farside 背屏录屏</string>
+    <string name="rear_cast_tile_label">Farside 投到背屏</string>
     <string name="rear_cast_tile_busy">处理中…</string>
     <string name="rear_cast_toast_to_rear">已投到背屏：%1$s</string>
     <string name="rear_cast_toast_to_main">已拉回主屏：%1$s</string>
@@ -510,7 +510,7 @@
     <string name="rear_desktop_density_unchanged">不调整</string>
     <string name="rear_desktop_density_value">%1$d dpi</string>
     <string name="rear_desktop_density_pending">已保存，模块服务重连后生效</string>
-    <string name="rear_desktop_note_entry">打开背屏上的 MiBackscreen 应用卡；点按应用启动，长按置顶。</string>
+    <string name="rear_desktop_note_entry">打开背屏上的 Farside 应用卡；点按应用启动，长按置顶。</string>
     <string name="rear_desktop_note_reboot">需要勾选「系统框架」和背屏中心作用域并重启手机。</string>
     <string name="rear_desktop_note_locked">先解锁主屏。锁屏时系统只允许内置名单里的应用显示在背屏。</string>
     <string name="rear_desktop_note_compat">部分应用在背屏上可能显示不正常。</string>

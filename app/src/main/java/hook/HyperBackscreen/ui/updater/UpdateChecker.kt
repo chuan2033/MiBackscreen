@@ -43,7 +43,7 @@ sealed interface UpdateCheckResult {
 object UpdateChecker {
 
     private const val RELEASES_URL =
-        "https://api.github.com/repos/chuan2033/MiBackscreen/releases"
+        "https://api.github.com/repos/chuan2033/Farside/releases"
     private const val MIN_INTERVAL_MS = 10L * 60 * 1000
 
     @Volatile
@@ -113,7 +113,7 @@ object UpdateChecker {
             writeHistoryCache(context, now, releases)
             ReleaseHistory(releases, failed = false)
         } catch (e: Exception) {
-            Log.w("MiBackscreen", "release history failed", e)
+            Log.w("Farside", "release history failed", e)
             cached?.let { ReleaseHistory(it.second, failed = false) } ?: ReleaseHistory(emptyList(), failed = true)
         }
     }
@@ -144,7 +144,7 @@ object UpdateChecker {
             root.getLong("fetchedAt") to list
         }
     } catch (e: Exception) {
-        Log.w("MiBackscreen", "release history cache unreadable", e)
+        Log.w("Farside", "release history cache unreadable", e)
         null
     }
 
@@ -166,7 +166,7 @@ object UpdateChecker {
             tmp.writeText(root.toString())
             if (!tmp.renameTo(file)) tmp.delete()
         } catch (e: Exception) {
-            Log.w("MiBackscreen", "release history cache write failed", e)
+            Log.w("Farside", "release history cache write failed", e)
         }
     }
 
@@ -181,7 +181,7 @@ object UpdateChecker {
             }
             UpdateCheckResult.Available(newest)
         } catch (e: Exception) {
-            Log.w("MiBackscreen", "update check failed", e)
+            Log.w("Farside", "update check failed", e)
             UpdateCheckResult.Failed
         }
     }
@@ -193,7 +193,7 @@ object UpdateChecker {
             connection.connectTimeout = 10_000
             connection.readTimeout = 10_000
             connection.setRequestProperty("Accept", "application/vnd.github+json")
-            connection.setRequestProperty("User-Agent", "MiBackscreen")
+            connection.setRequestProperty("User-Agent", "Farside")
             // 非 200（限流、服务异常）算失败而不是「没有发布」，交给调用方区分。
             val code = connection.responseCode
             if (code != HttpURLConnection.HTTP_OK) throw java.io.IOException("HTTP $code")

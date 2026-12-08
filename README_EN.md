@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="icon.png" alt="MiBackscreen" width="140">
+  <img src="icon.png" alt="Farside" width="140">
 </p>
-<h1  align="center">MiBackscreen</h1>
+<h1  align="center">Farside</h1>
 
 <p  align="center">
-  <a href="./README.md">中文</a> · <a href="https://github.com/chuan2033/MiBackscreen">Project</a>
+  <a href="./README.md">中文</a> · <a href="https://github.com/chuan2033/Farside">Project</a>
 </p>
 
 <p  align="center">
@@ -13,9 +13,9 @@
 </p>
 
 <p  align="center">
-  <a href="https://github.com/chuan2033/MiBackscreen/releases"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/chuan2033/MiBackscreen?display_name=release"></a>
- <a href="https://github.com/chuan2033/MiBackscreen/stargazers"><img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/chuan2033/MiBackscreen?style=flat"></a>
- <a href="https://github.com/chuan2033/MiBackscreen/issues"><img alt="GitHub Issues" src="https://img.shields.io/github/issues/chuan2033/MiBackscreen"></a>
+  <a href="https://github.com/chuan2033/Farside/releases"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/chuan2033/Farside?display_name=release"></a>
+ <a href="https://github.com/chuan2033/Farside/stargazers"><img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/chuan2033/Farside?style=flat"></a>
+ <a href="https://github.com/chuan2033/Farside/issues"><img alt="GitHub Issues" src="https://img.shields.io/github/issues/chuan2033/Farside"></a>
   <a href="https://developer.android.com/"><img src="https://img.shields.io/badge/Android-16%2B-3DDC84?logo=android&logoColor=white" alt="Android"></a>
  <a href="https://github.com/LSPosed/LSPosed"><img src="https://img.shields.io/badge/Framework-LSPosed%20%2F%20Xposed-5C6BC0" alt="Framework"></a>
 </p>
@@ -29,14 +29,14 @@
 | Disable long-press wallpaper editing | On | Prevents entering the rear-screen editor |
 | Timed rear-screen wallpaper rotation | Off | Cycles through the list every 1, 5 or 15 minutes; counts down while AOD is visible, pauses while Smart Display hides the rear screen, and switches once when an overdue screen becomes visible |
 | Remove wallpaper limit | On | Removes Theme Manager's 15-wallpaper limit |
-| Rear-screen app cards / remove card limit | On / On | Adds MiBackscreen to the stock swipe-up list; tap it to open the quick panel |
+| Rear-screen app cards / remove card limit | On / On | Adds Farside to the stock swipe-up list; tap it to open the quick panel |
 | Fix wallpaper application | Off | Repairs resource access and application state; confirmed selection and cancelled edits remain distinct |
 | Disable rear-screen protection prompt | Off | Blocks the prompt asking users to turn off the front screen first |
 | Disable double-tap wake per app | Off, empty list | Open the app picker from Features; disabling retains the list and matching uses current front-screen activities |
 | Rear screen sleep timer | System default | Sleep after 1 / 3 / 5 / 10 / 30 minutes or stay always on; rear screen only, front-screen timeout unchanged |
 | Keep rear screen always on while gaming | Off | The system turns the rear screen off in landscape games; keeps it always on when enabled. Increases power use and heat |
 | Rear screen schedule | Off | Keeps the rear screen off (black) or dozing in a daily window, ignoring notifications and double taps, and restores it afterwards |
-| Configuration backup / restore | — | Exports every switch, color, position and level to `MiBackscreen-config.json` in the storage root; reads it back for migration or replication |
+| Configuration backup / restore | — | Exports every switch, color, position and level to `Farside-config.json` in the storage root; reads it back for migration or replication |
 | Face enrollment compatibility | Off | Turn on when AI Companion asks you to enroll a face; independent of the wallpaper fix above |
 | Theme Manager module entry | On | Adds an entry to the rear-screen settings page |
 
@@ -48,7 +48,7 @@ The battery ring is calibrated for the 976 x 596 popsicle rear display. It start
 
 The Functions tab shows an enabled-function count (1–12) by default and hides the badge when all functions are off. Each function switch counts once, including the battery ring, timed wallpaper rotation, the rear-screen sleep timer (and schedule), face enrollment compatibility, the gaming keep-on switch, 18 Pro features and the double-tap wake master switch in the app picker; selected apps do not add to the count. Hide it through Settings → Appearance → Show enabled function count. All three navigation styles support the badge.
 
-Open the quick panel through the stock MiBackscreen card; swipe up from its bottom to close it. Its three switches control long press, wallpaper limits and app-card limits; failed writes roll back. Offline changes in the module app remain pending until the LSPosed service reconnects. Pending does not mean applied in the host.
+Open the quick panel through the stock Farside card; swipe up from its bottom to close it. Its three switches control long press, wallpaper limits and app-card limits; failed writes roll back. Offline changes in the module app remain pending until the LSPosed service reconnects. Pending does not mean applied in the host.
 
 ## Requirements and installation
 
@@ -76,7 +76,7 @@ Immediately after reproduction, open Home → Logs and generate a ZIP before rea
 
 Schema 7 includes device/host versions, settings, hook status, filtered logs, system diagnostics, resource paths and metadata, editConfig text, and Theme Manager's `rearScreen.db` with WAL/SHM copies. It also includes both AI app-card indexes with an ID comparison, local/remote/pending preference snapshots, appearance settings, and persistent events for panel lifecycle and preference synchronization. The AI database contributes schema information only. Wallpaper image/video bytes are not copied. Archives may contain app selections and other private information; inspect them before sharing.
 
-Complete collection requires root and a `su -M` implementation. Reports record permission failures, timeouts and missing files; a generated ZIP does not guarantee complete collection. Submit reproduction steps, expected/actual behavior, versions and relevant screenshots through [Issues](https://github.com/chuan2033/MiBackscreen/issues), attaching a reviewed archive when needed.
+Complete collection requires root and a `su -M` implementation. Reports record permission failures, timeouts and missing files; a generated ZIP does not guarantee complete collection. Submit reproduction steps, expected/actual behavior, versions and relevant screenshots through [Issues](https://github.com/chuan2033/Farside/issues), attaching a reviewed archive when needed.
 
 ## Build
 

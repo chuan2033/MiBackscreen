@@ -88,7 +88,7 @@
     <string name="config_backup_done_overwrite">Backed up %1$d settings, replacing the copy from %2$s</string>
     <string name="config_backup_failed">Backup failed: root access is required to write internal storage</string>
     <string name="config_restore_done">Restored %1$d settings (backup from %2$s)</string>
-    <string name="config_restore_failed">Restore failed: the selected file is not a MiBackscreen config backup, or it cannot be read</string>
+    <string name="config_restore_failed">Restore failed: the selected file is not a Farside config backup, or it cannot be read</string>
     <string name="config_restore_picker_failed">Could not open the file picker</string>
     <plurals name="enabled_function_count">
         <item quantity="one">%1$d function enabled</item>
@@ -153,7 +153,7 @@
     <string name="config_module_entry_disabled">Disabled</string>
     <string name="config_module_entry_theme_settings">Rear screen settings</string>
     <string name="config_enable_app_card_title">Add to My app cards</string>
-    <string name="config_enable_app_card_summary">Restore the MiBackscreen quick panel entry</string>
+    <string name="config_enable_app_card_summary">Restore the Farside quick panel entry</string>
     <string name="config_hide_launcher_icon">Hide home screen icon</string>
     <string name="config_bottom_bar_style_title">Bottom bar style</string>
     <string name="config_bottom_bar_style_standard">Standard</string>
@@ -206,7 +206,7 @@
     <string name="about_open_source_licenses">Open Source Licenses</string>
     <string name="about_view_licenses">View dependencies and license information</string>
     <string name="about_donate_title">Donate</string>
-    <string name="about_donate_qr_entry">If MiBackscreen helps you, support is welcome</string>
+    <string name="about_donate_qr_entry">If Farside helps you, support is welcome</string>
     <string name="about_donate_wechat">WeChat</string>
     <string name="about_donate_alipay">Alipay</string>
     <string name="about_donate_qr_description">Donation QR code</string>
@@ -339,7 +339,7 @@
     <!-- 背屏录屏 -->
     <string name="rear_record_title">Rear screen recording</string>
     <string name="rear_record_state_recording">Recording</string>
-    <string name="rear_record_idle_summary">Videos are saved to Movies/MiBackscreen</string>
+    <string name="rear_record_idle_summary">Videos are saved to Movies/Farside</string>
     <string name="rear_record_starting">Preparing…</string>
     <string name="rear_record_recording">%1$s / %2$s</string>
     <string name="rear_record_saving">Saving…</string>
@@ -398,8 +398,8 @@
     <string name="rear_live_update_demo_send">Send a two-minute demo notification</string>
     <string name="rear_live_update_demo_stop">End demonstration</string>
     <string name="rear_live_update_demo_posted">Demonstration notification posted</string>
-    <string name="rear_live_update_demo_permission">Allow MiBackscreen to show notifications</string>
-    <string name="rear_live_update_demo_promotion">Allow MiBackscreen live updates in system settings</string>
+    <string name="rear_live_update_demo_permission">Allow Farside to show notifications</string>
+    <string name="rear_live_update_demo_promotion">Allow Farside live updates in system settings</string>
     <string name="rear_live_update_demo_invalid">The system did not accept this live update format</string>
     <string name="rear_live_update_demo_failed">Could not post the demonstration notification</string>
     <!-- 应用投放到背屏 / 拉回主屏 -->
@@ -421,8 +421,8 @@
     <string name="rear_cast_locked">Unlock the phone first</string>
     <string name="rear_cast_denied">Request rejected by the system</string>
     <string name="rear_cast_move_failed">Could not move the app</string>
-    <string name="rear_record_tile_label">MiBackscreen Rear recording</string>
-    <string name="rear_cast_tile_label">MiBackscreen Cast to rear</string>
+    <string name="rear_record_tile_label">Farside Rear recording</string>
+    <string name="rear_cast_tile_label">Farside Cast to rear</string>
     <string name="rear_cast_tile_busy">Working…</string>
     <string name="rear_cast_toast_to_rear">Moved to the rear screen: %1$s</string>
     <string name="rear_cast_toast_to_main">Moved back to the main screen: %1$s</string>
@@ -517,7 +517,7 @@
     <string name="rear_desktop_density_unchanged">Unchanged</string>
     <string name="rear_desktop_density_value">%1$d dpi</string>
     <string name="rear_desktop_density_pending">Saved. Applies after the module service reconnects</string>
-    <string name="rear_desktop_note_entry">Open the MiBackscreen card on the rear screen. Tap an app to launch it or hold it to pin it.</string>
+    <string name="rear_desktop_note_entry">Open the Farside card on the rear screen. Tap an app to launch it or hold it to pin it.</string>
     <string name="rear_desktop_note_reboot">Needs the System Framework and rear screen center scopes, then a reboot.</string>
     <string name="rear_desktop_note_locked">Unlock the main screen first. The system only allows its built-in apps on the rear screen while locked.</string>
     <string name="rear_desktop_note_compat">Some apps may not display correctly on the rear screen.</string>

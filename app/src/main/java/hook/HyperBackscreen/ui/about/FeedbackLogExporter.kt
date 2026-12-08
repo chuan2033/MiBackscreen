@@ -55,7 +55,7 @@ internal object FeedbackLogExporter {
     private const val MAX_PUBLISH_OUTPUT_BYTES = 8 * 1024
 
     /** 复制命令成功后打印的标记，用来判断这次发布到底成没成。 */
-    private const val PUBLISH_MARKER = "MIBS_PUBLISHED"
+    private const val PUBLISH_MARKER = "FARSIDE_PUBLISHED"
 
     /**
      * 本模块在 `cache/feedback` 里写下的产物统一前缀。
@@ -128,11 +128,11 @@ internal object FeedbackLogExporter {
                     databaseSnapshot.files.forEach { file ->
                         zip.addFile("database/${file.name}", file)
                     }
-                    zip.addText("mibackscreen-local.log", DiagnosticLogStore.readForExport(appContext))
-                    zip.addText("mibackscreen-lsposed.log", lsposedLog)
+                    zip.addText("farside-local.log", DiagnosticLogStore.readForExport(appContext))
+                    zip.addText("farside-lsposed.log", lsposedLog)
                     zip.addText("subscreencenter-host.log", hostLog)
                     zip.addText("android-logcat.log", logcat)
-                    zip.addText("mibackscreen-logcat.log", logcat)
+                    zip.addText("farside-logcat.log", logcat)
                 }
             } finally {
                 databaseDirectory.deleteRecursively()
@@ -364,23 +364,25 @@ internal object FeedbackLogExporter {
                 line.contains("Failed to install hooks", ignoreCase = true)
         }.toList().takeLast(300)
         return if (statusLines.isEmpty()) {
-            "No hook status lines found. See mibackscreen-lsposed.log for collection details.\n"
+            "No hook status lines found. See farside-lsposed.log for collection details.\n"
         } else {
             statusLines.joinToString(separator = "\n", postfix = "\n")
         }
     }
 
+    // 日志 tag 为 Farside；MiBackscreen 匹配升级前写下的日志。
     private fun collectLsposedLog(): String = runRootCommand(
         "files=\$(ls -tr /data/adb/lspd/log/modules_*.log 2>/dev/null | tail -n 5); " +
-            "for f in \$files; do grep 'hook.HyperBackscreen,MiBackscreen' \"\$f\"; done " +
+            "for f in \$files; do grep -E 'hook\\.HyperBackscreen,(Farside|MiBackscreen)' \"\$f\"; done " +
             "| tail -c $MAX_LSPOSED_OUTPUT_BYTES",
         MAX_LSPOSED_OUTPUT_BYTES,
     )
 
     private fun collectLogcat(): String = runRootCommand(
         // 全量 logcat 在日志较多的设备上可能超过采集超时；限制为各缓冲区最近 20000 行。
+        // MiBackscreen 匹配升级前写下的日志，包括旧版附加模块的 MiBackscreenKsu tag。
         "logcat -b all -d -v threadtime -t 20000 2>/dev/null " +
-            "| grep -Eai 'MiBackscreen|subscreencenter|SubScreen|MainPanel|PersistenceManager|RearScreen|rear_screen|theme_rear_widget|theme_magic|MAML|\\.mrc|AndroidRuntime|personalassistant|Personal assistant|BackScreenStore|appcard|AI_GENERATED_APP|rearScreenAiApp|AIWallpaper|AI wallpaper|AI合照|合照|保护壳|phonecase|DIY|diy|native/page/v3|request_flag|Theme request diagnostic|Peeko|Lumi|自定义形象|mibackscreen_18_personalization' " +
+            "| grep -Eai 'Farside|MiBackscreen|subscreencenter|SubScreen|MainPanel|PersistenceManager|RearScreen|rear_screen|theme_rear_widget|theme_magic|MAML|\\.mrc|AndroidRuntime|personalassistant|Personal assistant|BackScreenStore|appcard|AI_GENERATED_APP|rearScreenAiApp|AIWallpaper|AI wallpaper|AI合照|合照|保护壳|phonecase|DIY|diy|native/page/v3|request_flag|Theme request diagnostic|Peeko|Lumi|自定义形象|mibackscreen_18_personalization' " +
             "| tail -c $MAX_LOGCAT_OUTPUT_BYTES",
         MAX_LOGCAT_OUTPUT_BYTES,
     )
@@ -430,7 +432,7 @@ internal object FeedbackLogExporter {
             "user_id=\$(am get-current-user 2>/dev/null); " +
             "[ -n \"\$user_id\" ] || user_id=0; " +
             "base=\"/data/system/theme_magic/users/\$user_id\"; " +
-            "tmp=\"/data/local/tmp/mibackscreen-feedback-paths-\$\$\"; " +
+            "tmp=\"/data/local/tmp/farside-feedback-paths-\$\$\"; " +
             "trap 'rm -f \"\$tmp\" \"\$tmp.paths\"' EXIT; " +
             "echo '=== resource probe ==='; date '+generated_at=%Y-%m-%d %H:%M:%S %z'; echo \"current_user=\$user_id\"; " +
             "print_path() { p=\"\$1\"; if [ -e \"\$p\" ]; then ls -ldZ \"\$p\" 2>&1; stat -c 'path=%n type=%F size=%s modified=%y mode=%a owner=%U:%G' \"\$p\" 2>&1; else echo \"MISSING: \$p\"; fi; }; " +
@@ -479,18 +481,18 @@ internal object FeedbackLogExporter {
             "echo; echo '=== compatibility properties ==='; getprop vendor.display.builtin_presentation 2>&1 | sed 's/^/vendor.display.builtin_presentation=/'; " +
             "echo; echo '=== build properties ==='; getprop 2>/dev/null | grep -Eai 'ro\\.product|ro\\.build\\.|ro\\.system\\.|ro\\.vendor\\.|ro\\.miui|ro\\.hyperos|persist\\.sys\\.|persist\\.miui|persist\\.hyperos' | sort; " +
             "echo; echo '=== storage ==='; df -h /data /data/system /data/system/theme /data/system/theme_magic 2>&1; " +
-            "echo; echo '=== mibackscreen addon module ==='; " +
-            "if [ -x /data/adb/ksu/bin/ksud ]; then /data/adb/ksu/bin/ksud module list 2>&1 | grep -A20 -B2 'mibackscreen_18_personalization\\|MiBackscreen' || true; else echo 'ksud unavailable'; fi; " +
+            "echo; echo '=== Farside addon module ==='; " +
+            "if [ -x /data/adb/ksu/bin/ksud ]; then /data/adb/ksu/bin/ksud module list 2>&1 | grep -A20 -B2 'mibackscreen_18_personalization\\|Farside' || true; else echo 'ksud unavailable'; fi; " +
             "for f in /data/adb/modules/mibackscreen_18_personalization/module.prop /data/adb/modules/mibackscreen_18_personalization/disable; do echo; echo \"--- \$f ---\"; if [ -e \"\$f\" ]; then cat \"\$f\" 2>&1; else echo 'MISSING'; fi; done; " +
             "state=/data/adb/mibackscreen_18_personalization_state; " +
-            "echo; echo '=== mibackscreen KSU runtime state ==='; " +
+            "echo; echo '=== Farside KSU runtime state ==='; " +
             "if [ -d \"\$state\" ]; then ls -lZ \"\$state\" 2>&1; " +
             "for f in \"\$state\"/*.log \"\$state\"/appcard_owned_ids; do [ -f \"\$f\" ] || continue; echo; echo \"--- \$f (tail) ---\"; tail -c 65536 \"\$f\" 2>&1; done; " +
             "else echo \"MISSING: \$state (module never ran, or an old module version without state logging)\"; fi; " +
-            "echo; echo '=== mibackscreen resource dir expected by the app ==='; " +
+            "echo; echo '=== Farside resource dir expected by the app ==='; " +
             "res=/data/system/theme_magic/users/\$(am get-current-user 2>/dev/null)/mibackscreen_18; " +
             "if [ -d \"\$res\" ]; then echo \"PRESENT: \$res\"; else echo \"MISSING: \$res\"; fi; " +
-            "echo; echo '=== rear resource mounts ==='; mount 2>/dev/null | grep -E 'media/rearscreen|precust_theme/theme/.data' || echo 'No MiBackscreen resource mounts'; " +
+            "echo; echo '=== rear resource mounts ==='; mount 2>/dev/null | grep -E 'media/rearscreen|precust_theme/theme/.data' || echo 'No Farside resource mounts'; " +
             "echo; echo '=== related packages ==='; " +
             "for pkg in ${Constants.TARGET_PACKAGE} ${Constants.THEME_STORE_PACKAGE} ${Constants.PERSONAL_ASSISTANT_PACKAGE} ${Constants.MODULE_PACKAGE}; do " +
             "echo; echo \"--- package: \$pkg ---\"; " +

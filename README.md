@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="icon.png" alt="MiBackscreen" width="140">
+  <img src="icon.png" alt="Farside" width="140">
 </p>
-<h1  align="center">MiBackscreen</h1>
+<h1  align="center">Farside</h1>
 
 <p  align="center">
-  <a href="./README_EN.md">English</a> · <a href="https://github.com/chuan2033/MiBackscreen">项目主页</a>
+  <a href="./README_EN.md">English</a> · <a href="https://github.com/chuan2033/Farside">项目主页</a>
 </p>
 
 <p  align="center">
@@ -13,9 +13,9 @@
 </p>
 
 <p  align="center">
-  <a href="https://github.com/chuan2033/MiBackscreen/releases"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/chuan2033/MiBackscreen?display_name=release"></a>
- <a href="https://github.com/chuan2033/MiBackscreen/stargazers"><img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/chuan2033/MiBackscreen?style=flat"></a>
- <a href="https://github.com/chuan2033/MiBackscreen/issues"><img alt="GitHub Issues" src="https://img.shields.io/github/issues/chuan2033/MiBackscreen"></a>
+  <a href="https://github.com/chuan2033/Farside/releases"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/chuan2033/Farside?display_name=release"></a>
+ <a href="https://github.com/chuan2033/Farside/stargazers"><img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/chuan2033/Farside?style=flat"></a>
+ <a href="https://github.com/chuan2033/Farside/issues"><img alt="GitHub Issues" src="https://img.shields.io/github/issues/chuan2033/Farside"></a>
   <a href="https://developer.android.com/"><img src="https://img.shields.io/badge/Android-16%2B-3DDC84?logo=android&logoColor=white" alt="Android"></a>
  <a href="https://github.com/LSPosed/LSPosed"><img src="https://img.shields.io/badge/Framework-LSPosed%20%2F%20Xposed-5C6BC0" alt="Framework"></a>
 </p>
@@ -29,14 +29,14 @@
 | 禁用长按切换壁纸 | 开 | 长按不进编辑 |
 | 定时切换背屏壁纸 | 关 | 每 1 / 5 / 15 分钟按列表循环；AOD 可见时计时 |
 | 移除壁纸数量限制 | 开 | 解除主题商店 15 张限制 |
-| 背屏应用卡 / 移除数量限制 | 开 / 开 | 上滑列表显示 MiBackscreen 卡片，点击开快捷面板 |
+| 背屏应用卡 / 移除数量限制 | 开 / 开 | 上滑列表显示 Farside 卡片，点击开快捷面板 |
 | 修复背屏壁纸应用 | 关 | 修复资源访问与应用状态同步 |
 | 禁用背屏保护提示 | 关 | 拦截「先熄灭正屏」的提示 |
 | 按应用禁用双击唤醒 | 关，名单为空 | 功能页选应用；关开关保留名单 |
 | 背屏息屏时间 | 跟随系统 | 一直亮屏或 1 / 3 / 5 / 10 / 30 分钟后息屏，只作用于背屏 |
 | 游戏时保持背屏常亮 | 关 | 横屏游戏时系统会关背屏，开启后保持常亮，增加耗电发热 |
 | 定时关闭背屏 | 关 | 每天时间窗内黑屏或息屏，不被通知、双击点亮，到点恢复 |
-| 配置备份 / 恢复 | — | 导出全部设置到存储根目录 `MiBackscreen-config.json`，可读回 |
+| 配置备份 / 恢复 | — | 导出全部设置到存储根目录 `Farside-config.json`，可读回 |
 | 人脸录入兼容 | 关 | AI 陪伴要求录入人脸时打开 |
 | 主题商店模块入口 | 开 | 妙享背屏设置页显示入口 |
 
@@ -64,7 +64,7 @@
 
 ## 反馈
 
-复现后立即在「主页 → 日志」生成反馈 ZIP（需 root），经检查后通过 [Issues](https://github.com/chuan2033/MiBackscreen/issues) 附上复现步骤与版本。包内含配置、日志与设备信息，分享前先看一遍。
+复现后立即在「主页 → 日志」生成反馈 ZIP（需 root），经检查后通过 [Issues](https://github.com/chuan2033/Farside/issues) 附上复现步骤与版本。包内含配置、日志与设备信息，分享前先看一遍。
 
 ## 构建
 

@@ -136,7 +136,7 @@ internal object RearSessionControls {
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             x = if (expanded) dp(context, EXPANDED_MARGIN_DP) else 0
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-            title = "MiBackscreen rear controls"
+            title = "Farside rear controls"
         }
         try {
             WindowManager.LayoutParams::class.java

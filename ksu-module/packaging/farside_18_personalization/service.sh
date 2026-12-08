@@ -2,7 +2,7 @@
 
 MODDIR=${0%/*}
 MODID=mibackscreen_18_personalization
-TAG=MiBackscreenKsu
+TAG=FarsideKsu
 DATA_ROOT=/data/system/theme_magic/users/0/mibackscreen_18
 DATA_PARENT=${DATA_ROOT%/*}
 CONFIG_DIR=/data/system/theme_magic/users/0/subscreencenter/config
@@ -505,12 +505,12 @@ logi "service finished changed=$SYNC_CHANGED"
 # 窗口结束时只有「守护窗口里真的补写过」才再重启一次背屏中心；第一阶段的改动
 # 上面已经重启过宿主了，不用开机约 4.5 分钟后再重启一遍。
 # ---------------------------------------------------------------------------
-# MIBS_NO_GUARD=1 时跳过守护窗口 —— 给 action.sh 用。
+# FARSIDE_NO_GUARD=1 时跳过守护窗口 —— 给 action.sh 用。
 # 用户点「操作」按钮要的是「立刻同步一次并看结果」，不是等 4 分半。
 guard_round=1
 guard_max_rounds=6
 guard_interval=45
-[ "${MIBS_NO_GUARD:-0}" = "1" ] && guard_max_rounds=0
+[ "${FARSIDE_NO_GUARD:-0}" = "1" ] && guard_max_rounds=0
 SYNC_CHANGED=0
 
 while [ "$guard_round" -le "$guard_max_rounds" ]; do

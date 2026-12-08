@@ -10,8 +10,8 @@
   - 生成 manifest.json，记录源机型、ROM 版本、14 套壁纸与 6 套应用卡清单及逐文件 SHA-256。
 
 用法（在仓库根目录）：
-  python3 ksu-module/tools/sync_rom_assets.py --rom-root .tmp/rom31_root --rom-version OS4.0.31.0.XEOCNXM
-  python3 ksu-module/tools/sync_rom_assets.py --verify
+  python ksu-module/tools/sync_rom_assets.py --rom-root .tmp/rom31_root --rom-version OS4.0.31.0.XEOCNXM
+  python ksu-module/tools/sync_rom_assets.py --verify
 """
 import argparse
 import hashlib

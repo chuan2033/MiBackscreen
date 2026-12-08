@@ -32,7 +32,7 @@ public final class DebugHostProbe {
     private static boolean registered;
     private static WeakReference<Activity> activity = new WeakReference<>(null);
     private static final int TEST_ID = 960927;
-    private static final String TEST_TAG = "MiBackscreen.DebugProbe";
+    private static final String TEST_TAG = "Farside.DebugProbe";
 
     public static synchronized void register(Context context, XposedModule module, ClassLoader loader) {
         if (registered) return;

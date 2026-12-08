@@ -52,7 +52,7 @@ private val ButtonHeight = 52.dp
 private fun donateQrRes(index: Int): Int = if (index == 0) R.drawable.qr_wechat else R.drawable.qr_alipay
 
 private fun donateQrFileName(index: Int): String =
-    if (index == 0) "mibackscreen_wechat_qr.png" else "mibackscreen_alipay_qr.jpg"
+    if (index == 0) "farside_wechat_qr.png" else "farside_alipay_qr.jpg"
 
 @Composable
 internal fun DonatePage(onBack: () -> Unit) {

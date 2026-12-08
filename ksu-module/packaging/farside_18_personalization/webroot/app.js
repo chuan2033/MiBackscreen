@@ -1,5 +1,5 @@
 /* ==========================================================================
-   MiBackscreen背屏附加资源 · 状态面板
+   Farside 背屏附加资源 · 状态面板
    --------------------------------------------------------------------------
    兼容性：APatch 与 KernelSU 的 WebUI 桥 API 一致，都注入 window.ksu：
        exec(cmd)              → 同步返回 stdout
@@ -598,7 +598,7 @@ async function actCopy(btn) {
     const stop = busyStart('整理诊断文本');
     await nextPaint();
     const res = await exec('sh ' + q(STATUS_SH) + ' --text', 60000);
-    const text = '【MiBackscreen背屏附加资源 诊断】\n' + (res.stdout || lastReport);
+    const text = '【Farside 背屏附加资源 诊断】\n' + (res.stdout || lastReport);
 
     if (navigator.clipboard && navigator.clipboard.writeText) {
         try {
@@ -612,12 +612,12 @@ async function actCopy(btn) {
 
     const b64 = btoa(unescape(encodeURIComponent(text)));
     const res2 = await exec(
-        'echo ' + q(b64) + ' | base64 -d > /sdcard/Download/mibackscreen-diagnose.txt && echo ok',
+        'echo ' + q(b64) + ' | base64 -d > /sdcard/Download/farside-diagnose.txt && echo ok',
         30000);
     done();
     stop();
     if ((res2.stdout || '').indexOf('ok') >= 0) {
-        showToast('已保存到 Download/mibackscreen-diagnose.txt');
+        showToast('已保存到 Download/farside-diagnose.txt');
     } else {
         copyFallback();
     }

@@ -111,7 +111,7 @@ public final class RearCastHost {
                 module.log(Log.WARN, TAG, LOG_LABEL + ": system context unavailable, feature disabled");
                 return;
             }
-            HandlerThread thread = new HandlerThread("MiBackscreenRearCast", Process.THREAD_PRIORITY_DEFAULT);
+            HandlerThread thread = new HandlerThread("FarsideRearCast", Process.THREAD_PRIORITY_DEFAULT);
             thread.start();
             Handler handler = new Handler(thread.getLooper());
             IntentFilter filter = new IntentFilter(Constants.ACTION_REAR_CAST);
@@ -178,7 +178,7 @@ public final class RearCastHost {
         }
     }
 
-    /** 接收器本体；onReceive 在 MiBackscreenRearCast 线程上执行。 */
+    /** 接收器本体；onReceive 在 FarsideRearCast 线程上执行。 */
     private static final class CastReceiver extends BroadcastReceiver {
         private final ModuleMain module;
 
@@ -286,7 +286,7 @@ public final class RearCastHost {
                     Constants.REAR_CAST_RESULT_MOVED_TO_REAR);
             if (result.code == Constants.REAR_CAST_RESULT_MOVED_TO_REAR) {
                 // 背屏可能正熄着：移过去之后点亮，让用户立刻看到。失败只记日志，不影响结果。
-                RearScreenScheduleHost.requestRearWake(module, "MiBackscreenRearCast", LOG_LABEL);
+                RearScreenScheduleHost.requestRearWake(module, "FarsideRearCast", LOG_LABEL);
             }
             return result;
         } catch (SystemApi.TaskApiException error) {

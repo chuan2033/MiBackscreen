@@ -60,7 +60,7 @@ public final class ThemeResourceRepair {
 
     private static ScheduledThreadPoolExecutor createRepairExecutor() {
         ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(1, task -> {
-            Thread thread = new Thread(task, "MiBackscreen-Repair");
+            Thread thread = new Thread(task, "Farside-Repair");
             thread.setDaemon(true);
             return thread;
         });

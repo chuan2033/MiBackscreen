@@ -93,9 +93,9 @@ internal fun AboutPage(
     SectionTitle(text = stringResource(R.string.about_module_title))
     CardBlock(pressFeedbackType = PressFeedbackType.None) {
         AboutArrowPreference(
-            title = "MiBackscreen",
+            title = "Farside",
             summary = null,
-            url = "https://github.com/chuan2033/MiBackscreen",
+            url = "https://github.com/chuan2033/Farside",
             startAction = {
                 Image(
                     painter = painterResource(R.drawable.ic_github),
@@ -158,7 +158,7 @@ private fun AboutHeader(onVersionClick: () -> Unit) {
         )
         Spacer(modifier = Modifier.height(HomeUiTokens.AboutHeaderSpacing))
         Text(
-            text = "MiBackscreen",
+            text = "Farside",
             color = MiuixTheme.colorScheme.onBackground,
             style = MiuixTheme.textStyles.title1
         )

@@ -26,5 +26,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "MiBackscreen"
+rootProject.name = "Farside"
 include(":app")

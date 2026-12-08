@@ -17,7 +17,7 @@ import hook.HyperBackscreen.ui.util.currentSystemVersion
  * 仓库里不要加 issue 模板：有模板时 `/issues/new` 可能先落到模板选择页，这里预填的内容会丢。
  */
 internal object FeedbackIssue {
-    private const val NEW_ISSUE_URL = "https://github.com/chuan2033/MiBackscreen/issues/new"
+    private const val NEW_ISSUE_URL = "https://github.com/chuan2033/Farside/issues/new"
 
     fun buildUrl(context: Context, logFileName: String?): String {
         val body = context.getString(

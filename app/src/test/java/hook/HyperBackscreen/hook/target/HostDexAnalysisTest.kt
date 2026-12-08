@@ -10,7 +10,7 @@ import org.luckypray.dexkit.query.FindClass
  * 宿主 dex 特征分析工具。给 [HostTargets] 挑判据、验证唯一性时跑。
  *
  * 默认跳过；指定 `host.apk.dir` 指向 `.tmp/host` 才执行，例如：
- * `gradlew :app:testDebugUnitTest --tests "hook.HyperBackscreen.target.HostDexAnalysisTest" -Dhost.apk.dir=D:/Ai/MiBackscreen/.tmp/host`
+ * `gradlew :app:testDebugUnitTest --tests "hook.HyperBackscreen.target.HostDexAnalysisTest" -Dhost.apk.dir=<仓库根目录>/.tmp/host`
  */
 class HostDexAnalysisTest {
 

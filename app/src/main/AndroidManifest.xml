@@ -27,7 +27,7 @@
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
-        android:label="MiBackscreen"
+        android:label="Farside"
         android:localeConfig="@xml/locales_config"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true">
@@ -35,7 +35,7 @@
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"
-            android:theme="@style/Theme.MiBackscreen"
+            android:theme="@style/Theme.Farside"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -48,7 +48,7 @@
             android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
-            android:label="MiBackscreen"
+            android:label="Farside"
             android:roundIcon="@mipmap/ic_launcher_round"
             android:targetActivity=".ui.MainActivity">
             <intent-filter>

@@ -8,7 +8,7 @@ import java.util.concurrent.TimeUnit;
 public final class BackgroundTasks {
     private static final ThreadPoolExecutor WORKER = new ThreadPoolExecutor(1, 1, 30,
             TimeUnit.SECONDS, new ArrayBlockingQueue<>(32), task -> {
-                Thread thread = new Thread(task, "MiBackscreen-IO");
+                Thread thread = new Thread(task, "Farside-IO");
                 thread.setDaemon(true);
                 return thread;
             });

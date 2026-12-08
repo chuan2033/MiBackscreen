@@ -106,7 +106,7 @@ object SwipePanelHost {
     private const val DISMISS_FLING_DP_PER_SECOND = 900
     /** 带速度收尾时动画的最短时长，避免一甩就闪没。 */
     private const val DISMISS_FLING_MIN_MS = 120L
-    private const val MODULE_TITLE = "MiBackscreen"
+    private const val MODULE_TITLE = "Farside"
     private const val PREVIEW_LAYOUT_REVISION = 4
     private const val APP_ICON_DP = 40
     private const val APP_CELL_MIN_DP = 64

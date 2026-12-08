@@ -17,7 +17,7 @@ import hook.HyperBackscreen.common.Constants;
 final class ThemeFaceEnrollment {
     private static final ThreadPoolExecutor QUERIES = new ThreadPoolExecutor(
             0, 1, 10, TimeUnit.SECONDS, new SynchronousQueue<>(), task -> {
-                Thread thread = new Thread(task, "MiBackscreen-FaceCount");
+                Thread thread = new Thread(task, "Farside-FaceCount");
                 thread.setDaemon(true);
                 return thread;
             });

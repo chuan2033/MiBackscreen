@@ -29,7 +29,7 @@ import hook.HyperBackscreen.common.ModuleStrings;
 import hook.HyperBackscreen.hook.ModuleMain;
 
 /**
- * 系统「设置」首页里的 MiBackscreen 入口。
+ * 系统「设置」首页里的 Farside 入口。
  *
  * <p>首页列表由 {@code MiuiSettings#updateHeaderList(List<Header>)} 整理，每次进入首页都会重新调用；
  * 在它之后按用户选的位置插入一条 Header：
@@ -42,8 +42,8 @@ import hook.HyperBackscreen.hook.ModuleMain;
  * 设置自带图标占位，再在 {@code HeaderAdapter#setIcon} 之后换成模块自己的图标。
  */
 public final class SettingsEntryHooks {
-    /** 入口 Header 的 id：任意不会和资源 id 撞上的固定值（"MiBs"）。 */
-    private static final long HEADER_ID = 0x4D694273L;
+    /** 入口 Header 的 id：任意不会和资源 id 撞上的固定值（"Fars"）。 */
+    private static final long HEADER_ID = 0x46617273L;
 
     private final ModuleMain module;
     private volatile boolean installed;
@@ -133,7 +133,7 @@ public final class SettingsEntryHooks {
 
             Object header = headerClass.getDeclaredConstructor().newInstance();
             writeField(header, "id", HEADER_ID);
-            writeField(header, "title", ModuleStrings.get(context, "app_name", "MiBackscreen", "MiBackscreen"));
+            writeField(header, "title", ModuleStrings.get(context, "app_name", "Farside", "Farside"));
             writeField(header, "summary", null);
             writeField(header, "iconRes", placeholderIcon(headers, neighbour));
             if (neighbour != null) writeField(header, "groupId", readInt(neighbour, "groupId"));
