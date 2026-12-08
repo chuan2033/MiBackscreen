@@ -1,0 +1,27 @@
+plugins {
+    id 'org.jetbrains.kotlin.jvm'
+    id 'org.jetbrains.kotlin.plugin.serialization'
+    id 'java-library'
+}
+
+// 纯 JVM 库，不依赖 Android SDK：src/ 是上游 SDK 的逐字节副本（见 README.md），
+// 这里只决定依赖版本。
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+kotlin {
+    jvmToolchain(21)
+}
+
+dependencies {
+    // 上游钉 serialization 1.7.3；这里与 app 用同一个版本，classpath 上只有一份。
+    api 'com.squareup.okhttp3:okhttp:4.12.0'
+    api 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0'
+    // 系统 DNS 被拦或解析到不可达的 CDN 节点时的第二条解析路径，见 AegisNetwork.kt。
+    implementation 'com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0'
+    // sealed 档的 X25519 / HKDF / ChaCha20-Poly1305。Farside 停在 standard 档，用不到这段代码，
+    // 但 AegisTransport 引用了它，编译期必须能解析。
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.79'
+}

@@ -56,7 +56,7 @@ private const val LAST_CHECKED_KEY = "last_update_check_at"
 /**
  * 「应用更新」二级页：检查更新、自动检测开关、当前版本。
  *
- * 检查本身复用 [UpdateChecker]（带 10 分钟节流），检测到新版时弹 [UpdateDialog]。
+ * 检查本身复用 [UpdateChecker]（按服务端建议的间隔节流），检测到新版时弹 [UpdateDialog]。
  */
 @Composable
 internal fun AppUpdatePage(
@@ -89,7 +89,7 @@ internal fun AppUpdatePage(
         if (checking) return
         checking = true
         scope.launch {
-            val result = UpdateChecker.check(force = true)
+            val result = UpdateChecker.check(context, force = true)
             checking = false
             when (result) {
                 is UpdateCheckResult.Available -> {
@@ -165,7 +165,7 @@ internal fun AppUpdatePage(
         onDownload = {
             knownUpdate?.let {
                 downloadFailed = !UpdateChecker.openDownload(context, it)
-                if (!downloadFailed) showUpdateDialog = false
+                if (!downloadFailed && !it.force) showUpdateDialog = false
             }
         },
         onDismiss = { showUpdateDialog = false; downloadFailed = false }

@@ -39,3 +39,8 @@
 
 # Compose
 -dontwarn androidx.compose.**
+
+# Aegis SDK（libs/aegis-sdk）：按上游 README 保留 BouncyCastle 与 kotlinx.serialization 生成的序列化器。
+-keep class org.bouncycastle.** { *; }
+-keepclassmembers class dev.aegis.sdk.** { *** Companion; }
+-keepclasseswithmembers class dev.aegis.sdk.** { kotlinx.serialization.KSerializer serializer(...); }

@@ -28,3 +28,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "Farside"
 include(":app")
+// Aegis 官方 Kotlin SDK 的副本（公告、检查更新、版本历史），见 libs/aegis-sdk/README.md。
+include(":aegis-sdk")
+project(":aegis-sdk").projectDir = file("libs/aegis-sdk")

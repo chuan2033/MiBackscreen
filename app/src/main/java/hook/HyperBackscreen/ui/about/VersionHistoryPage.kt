@@ -54,10 +54,12 @@ import androidx.compose.ui.unit.dp
 import hook.HyperBackscreen.R
 import hook.HyperBackscreen.ui.components.CardBlock
 import hook.HyperBackscreen.ui.updater.UpdateChecker
+import hook.HyperBackscreen.ui.aegis.parseNoticeTime
 import hook.HyperBackscreen.ui.updater.UpdateInfo
-import hook.HyperBackscreen.ui.updater.updateNotes
+import hook.HyperBackscreen.ui.updater.releaseNotesText
 import hook.HyperBackscreen.ui.theme.currentAppColors
 import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -111,7 +113,10 @@ internal fun VersionHistoryPage(onBack: () -> Unit) {
                 )
             }
             releases.isEmpty() -> item {
-                StatusCard(text = stringResource(R.string.about_version_history_empty))
+                StatusCard(
+                    text = stringResource(R.string.about_version_history_empty),
+                    onRetry = { reloadRequest++ }
+                )
             }
             else -> items(releases.size) { index ->
                 ReleaseCard(releases[index])
@@ -173,7 +178,7 @@ private fun ReleaseCard(info: UpdateInfo) {
                     style = MiuixTheme.textStyles.title4
                 )
                 // 标出当前安装的版本，翻历史时能知道自己落后了几个版本。
-                if (info.versionName == BuildConfig.VERSION_NAME) {
+                if (info.versionCode == BuildConfig.VERSION_CODE.toLong()) {
                     Text(
                         text = stringResource(R.string.about_version_history_current),
                         modifier = Modifier
@@ -195,9 +200,18 @@ private fun ReleaseCard(info: UpdateInfo) {
             Spacer(Modifier.height(8.dp))
             // 同一个 Text 只换内容和行数，高度由 animateContentSize 平滑过渡，
             // 不再是两个 AnimatedVisibility 一出一进导致卡片高度先缩后涨。
-            val preview = remember(info) { AnnotatedString(notesPreview(info.notes)) }
+            // 有 Markdown 原文时跳过小标题取前两条正文；服务端的 summary 会把「修复」「新增」这类
+            // 小标题拼进正文开头，只在只有 HTML 说明时用它。
+            val preview = remember(info) {
+                AnnotatedString(
+                    if (info.notes.markdown.isNotBlank()) notesPreview(info.notes.markdown) else info.notes.summary
+                )
+            }
             val codeBackground = currentAppColors.codeBackground
-            val full = remember(info, codeBackground) { releaseNotes(info, codeBackground) }
+            val linkColor = MiuixTheme.colorScheme.primary
+            val full = remember(info, codeBackground, linkColor) {
+                releaseNotesText(info.notes, codeBackground, linkColor)
+            }
             // 摘要与全文交叉淡入淡出，高度同时平滑过渡：新文字随卡片长高逐渐显出来，
             // 不再是先整段换成全文、再把被裁掉的部分撑开。
             AnimatedContent(
@@ -305,17 +319,11 @@ private val shimmerColors: List<Color>
         return listOf(colors.shimmerBase, colors.shimmerHighlight, colors.shimmerBase)
     }
 
-private fun releaseNotes(info: UpdateInfo, codeBackground: Color): AnnotatedString =
-    updateNotes(info.notes, codeBackground)
-
+/** 发布时间（RFC 3339）按本机时区显示成日期；解析不了时取前 10 个字符。 */
 private fun formatReleaseDate(iso: String): String {
     if (iso.isEmpty()) return ""
-    return try {
-        val parsed = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).parse(iso)
-        if (parsed != null) SimpleDateFormat("yyyy-MM-dd", Locale.US).format(parsed) else iso.take(10)
-    } catch (_: Exception) {
-        iso.take(10)
-    }
+    val millis = parseNoticeTime(iso) ?: return iso.take(10)
+    return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(millis))
 }
 
 /** 版本卡片展开 / 收起：高度过渡与文字淡出、淡入的时长。 */

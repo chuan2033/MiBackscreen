@@ -16,7 +16,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -28,7 +30,10 @@ import hook.HyperBackscreen.R
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 检测到新版本时的弹窗：标题 + 更新内容 + 「取消」「下载」。 */
+/**
+ * 检测到新版本时的弹窗：这次跨越的每个版本的更新说明 + 「取消」「下载」。
+ * 强制更新（[UpdateInfo.force]）没有「取消」，点弹窗外面也关不掉。
+ */
 @Composable
 fun UpdateDialog(
     update: UpdateInfo?,
@@ -36,14 +41,16 @@ fun UpdateDialog(
     onDownload: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val force = update?.force == true
     AppDialog(
         show = update != null,
         title = stringResource(R.string.update_available_title),
-        onDismissRequest = onDismiss
+        onDismissRequest = if (force) null else onDismiss
     ) {
         update?.let { info ->
             val codeBackground = currentAppColors.codeBackground
-            val body = remember(info, codeBackground) { updateBody(info, codeBackground) }
+            val linkColor = MiuixTheme.colorScheme.primary
+            val body = remember(info, codeBackground, linkColor) { updateBody(info, codeBackground, linkColor) }
             Text(
                 text = body,
                 modifier = Modifier
@@ -52,6 +59,14 @@ fun UpdateDialog(
                     .verticalScroll(rememberScrollState()),
                 color = MiuixTheme.colorScheme.onSurface,
                 style = MiuixTheme.textStyles.body1
+            )
+        }
+        if (force) {
+            Text(
+                text = stringResource(R.string.update_force_hint),
+                modifier = Modifier.padding(top = 8.dp),
+                color = MiuixTheme.colorScheme.primary,
+                style = MiuixTheme.textStyles.body2,
             )
         }
         if (downloadFailed) {
@@ -63,7 +78,7 @@ fun UpdateDialog(
         }
         DialogButtonRow(
             modifier = Modifier.padding(top = 12.dp),
-            secondaryText = stringResource(R.string.update_cancel),
+            secondaryText = if (force) null else stringResource(R.string.update_cancel),
             onSecondary = onDismiss,
             primaryText = stringResource(if (downloadFailed) R.string.common_retry else R.string.update_download),
             onPrimary = onDownload
@@ -71,14 +86,36 @@ fun UpdateDialog(
     }
 }
 
-/** 版本号加粗，正文按 Markdown 的常用子集渲染（标题/加粗/行内代码/列表）。 */
-private fun updateBody(info: UpdateInfo, codeBackground: Color): AnnotatedString = buildAnnotatedString {
-    withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = 17.sp)) {
-        append("v")
-        append(info.versionName)
+/** 每个跨越的版本：版本号（与标题）加粗，下面是它的更新说明。 */
+private fun updateBody(info: UpdateInfo, codeBackground: Color, linkColor: Color): AnnotatedString =
+    buildAnnotatedString {
+        val sections = info.changelog.ifEmpty { listOf(info.notes) }
+        sections.forEachIndexed { index, notes ->
+            if (index > 0) append("\n\n")
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = 17.sp)) {
+                append("v")
+                append(notes.versionName)
+                if (index == 0 && info.title.isNotBlank()) {
+                    append("  ")
+                    append(info.title)
+                }
+            }
+            append("\n\n")
+            append(releaseNotesText(notes, codeBackground, linkColor))
+        }
     }
-    append("\n\n")
-    append(updateNotes(info.notes, codeBackground))
+
+/**
+ * 一个版本的更新说明：有 Markdown 原文时按它排版；只有 HTML（富文本编辑器写的）时交给
+ * Compose 的 HTML 转换；都没有就显示摘要。
+ */
+internal fun releaseNotesText(notes: ReleaseNotes, codeBackground: Color, linkColor: Color): AnnotatedString = when {
+    notes.markdown.isNotBlank() -> updateNotes(notes.markdown, codeBackground)
+    notes.html.isNotBlank() -> AnnotatedString.fromHtml(
+        htmlString = notes.html,
+        linkStyles = TextLinkStyles(style = SpanStyle(color = linkColor)),
+    )
+    else -> AnnotatedString(notes.summary)
 }
 
 private val HEADING = Regex("^(#{1,6})\\s+(.*)$")

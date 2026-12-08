@@ -80,6 +80,16 @@ public final class Constants {
     public static final String KEY_BOTTOM_BAR_BLUR = "bottom_bar_blur";
     public static final String KEY_SHOW_FUNCTION_COUNT = "show_function_count";
     public static final String KEY_CHECK_UPDATES = "check_updates";
+    /** Aegis 灰度分桶与内测名单用的设备标识：首次使用时随机生成，之后保持不变。只在本地，不进备份。 */
+    public static final String KEY_AEGIS_DEVICE_ID = "aegis_device_id";
+    /** 从更新弹窗打开过下载的版本（versionCode、releaseId、assetId），新版本首次启动时上报「已安装」。只在本地，不进备份。 */
+    public static final String KEY_AEGIS_PENDING_INSTALL = "aegis_pending_install";
+    /** 公告已读记号（JSON：id、revision、readAt），见 NoticeCenter。只在本地，不进备份。 */
+    public static final String KEY_NOTICE_READ_MARKS = "notice_read_marks";
+    /** 用户点过「不再提醒」的公告 id，逗号分隔。只在本地，不进备份。 */
+    public static final String KEY_NOTICE_MUTED_IDS = "notice_muted_ids";
+    /** 上一次弹出启动公告弹窗的时刻（毫秒）。只在本地，不进备份。 */
+    public static final String KEY_NOTICE_LAST_DIALOG_AT = "notice_last_dialog_at";
     public static final String KEY_DISABLE_REAR_SCREEN_COVER = "disable_rear_screen_cover";
     public static final String KEY_DISABLE_DOUBLE_TAP_WAKE = "disable_double_tap_wake";
     public static final String KEY_DOUBLE_TAP_WAKE_DISABLED_PACKAGES = "double_tap_wake_disabled_packages";

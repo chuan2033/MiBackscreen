@@ -79,6 +79,8 @@ Linux / macOS 用 `./gradlew` 代替 `.\gradlew.bat`，参数相同。
 
 无依赖缓存时去掉 `--offline`。Release 签名从 `local.properties` 或环境变量读 `RELEASE_STORE_FILE` / `RELEASE_STORE_PASSWORD` / `RELEASE_KEY_PASSWORD`（可选 `RELEASE_KEY_ALIAS`，默认 `hyperbackscreen`），未配置则输出未签名包。覆盖安装须同证书。
 
+公告、检查更新与版本历史走 Aegis 后端，参数放在根目录的 `aegis.properties`（不进 git，按 `aegis.properties.example` 填 `baseUrl` 与 `appKey`）。没有这个文件时这三项功能关闭，Release 构建会直接终止。
+
 ## 项目结构
 
 ```

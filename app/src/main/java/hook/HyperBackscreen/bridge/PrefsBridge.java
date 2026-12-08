@@ -1418,6 +1418,67 @@ public final class PrefsBridge {
         local(context).edit().putBoolean(Constants.KEY_CHECK_UPDATES, enabled).apply();
     }
 
+    /** Aegis 用的设备标识：第一次读时生成随机 UUID 并保存，之后一直返回同一个值。 */
+    @NonNull
+    public static synchronized String readAegisDeviceId(@NonNull Context context) {
+        SharedPreferences prefs = local(context);
+        String existing = prefs.getString(Constants.KEY_AEGIS_DEVICE_ID, null);
+        if (existing != null && !existing.isEmpty()) return existing;
+        String created = java.util.UUID.randomUUID().toString();
+        prefs.edit().putString(Constants.KEY_AEGIS_DEVICE_ID, created).apply();
+        return created;
+    }
+
+    public static void writeAegisPendingInstall(@NonNull Context context, long versionCode, long releaseId, long assetId) {
+        local(context).edit()
+                .putString(Constants.KEY_AEGIS_PENDING_INSTALL, versionCode + "," + releaseId + "," + assetId)
+                .apply();
+    }
+
+    /** 返回 {versionCode, releaseId, assetId}；没有记录或记录损坏时返回 null。 */
+    @Nullable
+    public static long[] readAegisPendingInstall(@NonNull Context context) {
+        String raw = local(context).getString(Constants.KEY_AEGIS_PENDING_INSTALL, null);
+        if (raw == null || raw.isEmpty()) return null;
+        String[] parts = raw.split(",");
+        if (parts.length != 3) return null;
+        try {
+            return new long[]{Long.parseLong(parts[0]), Long.parseLong(parts[1]), Long.parseLong(parts[2])};
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    public static void clearAegisPendingInstall(@NonNull Context context) {
+        local(context).edit().remove(Constants.KEY_AEGIS_PENDING_INSTALL).apply();
+    }
+
+    @NonNull
+    public static String readNoticeReadMarks(@NonNull Context context) {
+        return local(context).getString(Constants.KEY_NOTICE_READ_MARKS, "");
+    }
+
+    public static void writeNoticeReadMarks(@NonNull Context context, @NonNull String json) {
+        local(context).edit().putString(Constants.KEY_NOTICE_READ_MARKS, json).apply();
+    }
+
+    @NonNull
+    public static String readNoticeMutedIds(@NonNull Context context) {
+        return local(context).getString(Constants.KEY_NOTICE_MUTED_IDS, "");
+    }
+
+    public static void writeNoticeMutedIds(@NonNull Context context, @NonNull String ids) {
+        local(context).edit().putString(Constants.KEY_NOTICE_MUTED_IDS, ids).apply();
+    }
+
+    public static long readNoticeLastDialogAt(@NonNull Context context) {
+        return local(context).getLong(Constants.KEY_NOTICE_LAST_DIALOG_AT, 0L);
+    }
+
+    public static void writeNoticeLastDialogAt(@NonNull Context context, long at) {
+        local(context).edit().putLong(Constants.KEY_NOTICE_LAST_DIALOG_AT, at).apply();
+    }
+
     public static boolean shouldBlockLongPressEdit(@NonNull XposedModule module) {
         Object override = liveOverride(sRemoteBooleanOverrides, Constants.KEY_DISABLE_LONG_PRESS_EDIT);
         return override instanceof Boolean

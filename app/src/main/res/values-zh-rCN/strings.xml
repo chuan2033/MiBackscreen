@@ -538,4 +538,19 @@
     <string name="rear_desktop_control_to_main">移到主屏</string>
     <string name="rear_desktop_control_exit">退出</string>
     <string name="rear_desktop_control_expand">展开控制条</string>
+
+    <string name="notice_dialog_title">公告</string>
+    <string name="notice_dialog_count">第 %1$d 条，共 %2$d 条</string>
+    <string name="notice_dialog_mute">不再提醒</string>
+    <string name="notice_dialog_later">稍后再看</string>
+    <string name="notice_dialog_next">下一条</string>
+    <string name="notice_dialog_done">知道了</string>
+    <string name="notice_level_important">重要</string>
+    <string name="notice_level_critical">紧急</string>
+    <string name="notice_type_notice">通知</string>
+    <string name="notice_type_activity">活动</string>
+    <string name="notice_type_maintenance">维护</string>
+    <string name="notice_type_update">更新</string>
+    <string name="notice_type_security">安全</string>
+    <string name="update_force_hint">这是一次必需的更新，更新后才能继续使用。</string>
 </resources>

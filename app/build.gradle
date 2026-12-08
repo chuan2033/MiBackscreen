@@ -18,6 +18,24 @@ if (signingValue('RELEASE_STORE_FILE') && !hasReleaseSigning) {
     throw new GradleException('Configured signing key is unavailable or missing RELEASE_STORE_PASSWORD / RELEASE_KEY_PASSWORD')
 }
 
+// Aegis 接入参数（公告、检查更新、版本历史）。aegis.properties 不进 git，格式见 aegis.properties.example。
+// 没有这个文件时功能关闭（CI 与他人自行构建的情况）；文件存在就必须写全、写对，release 构建必须配置。
+def aegisProps = new Properties()
+def aegisPropsFile = rootProject.file('aegis.properties')
+if (aegisPropsFile.isFile()) {
+    aegisPropsFile.withReader('UTF-8') { aegisProps.load(it) }
+}
+def aegisBaseUrl = (aegisProps.getProperty('baseUrl') ?: '').trim()
+def aegisAppKey = (aegisProps.getProperty('appKey') ?: '').trim()
+def aegisConfigured = aegisPropsFile.isFile()
+if (aegisConfigured && (!aegisBaseUrl || !aegisAppKey)) {
+    throw new GradleException('aegis.properties must set both baseUrl and appKey')
+}
+if (aegisConfigured && !aegisBaseUrl.startsWith('https://')) {
+    throw new GradleException("aegis.properties baseUrl must be an https URL: ${aegisBaseUrl}")
+}
+def buildConfigString = { String value -> '"' + value.replace('\\', '\\\\').replace('"', '\\"') + '"' }
+
 // miuix 各模块共用的版本号，升级时只改这一处。
 def miuixVersion = '0.9.5-rc04'
 
@@ -76,6 +94,8 @@ android {
         ndk {
             abiFilters "arm64-v8a"
         }
+        buildConfigField "String", "AEGIS_BASE_URL", buildConfigString(aegisBaseUrl)
+        buildConfigField "String", "AEGIS_APP_KEY", buildConfigString(aegisAppKey)
     }
 
     buildTypes {
@@ -127,6 +147,15 @@ android {
     }
 }
 
+// 发行包必须能检查更新与收公告：没有 aegis.properties 时 release 构建直接终止。
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    doFirst {
+        if (!aegisConfigured) {
+            throw new GradleException('Release build requires aegis.properties (see aegis.properties.example)')
+        }
+    }
+}
+
 dependencies {
     implementation 'androidx.activity:activity-compose:1.13.0'
     // miuix 从 Maven Central 获取；App 代码直接 import 的模块都在这里声明（core 提供 utils / MiuixIcons，
@@ -147,6 +176,8 @@ dependencies {
     implementation 'org.luckypray:dexkit:2.2.0'
     // 背屏实时歌词：SuperLyric 3.x（super_lyric）与 4.x（super_lyric.v4）两套 AIDL 都在这个包里，LGPL。
     implementation 'com.github.HChenX:SuperLyricApi:4.0'
+    // 公告、检查更新、版本历史走 Aegis 发布中心，见 libs/aegis-sdk/README.md。
+    implementation project(':aegis-sdk')
     testImplementation 'org.luckypray:dexkit:2.2.0'
     testImplementation 'junit:junit:4.13.2'
 }

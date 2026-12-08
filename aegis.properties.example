@@ -1,0 +1,12 @@
+# Aegis 接入参数（公告、检查更新、版本历史）。
+# 复制成同目录下的 aegis.properties 后填真实值；aegis.properties 被 .gitignore 忽略，仓库里不放部署地址。
+#
+# 客户端只需要这两项。应用停在 standard 安全等级，不要在这里放 appSecret：
+# 那是 signed / sealed 档的密钥，只能待在服务端，打进 APK 等于公开。
+#
+# 没有 aegis.properties 时公告与检查更新关闭，release 构建会直接终止。
+
+# 经 CDN 的 https 域名，不要填源站 IP。
+baseUrl=https://aegis.example.com
+# 控制台里应用的 appKey，公开标识，可以放进客户端。
+appKey=00000000-0000-0000-0000-000000000000

@@ -93,6 +93,8 @@ Without cached dependencies or the wrapper distribution, remove `--offline` and 
 
 Release enables R8 and resource shrinking. Signed output is `app/build/outputs/apk/release/app-release.apk`; without signing it is `app-release-unsigned.apk`. Signing reads `RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_PASSWORD` and optional `RELEASE_KEY_ALIAS` (default: `hyperbackscreen`) from `local.properties` or matching environment variables. Relative key paths resolve from `app/`; absent an explicit path, the build checks `app/release-key.jks`. An explicitly configured key with incomplete settings fails the build. Available signing credentials also sign Debug without enabling minification; otherwise Debug uses its default certificate. Updating an installed app requires the same signing certificate.
 
+Announcements, update checks and version history come from an Aegis backend configured in `aegis.properties` at the repository root (not committed; copy `aegis.properties.example` and fill in `baseUrl` and `appKey`). Without that file these features are disabled and Release builds fail.
+
 After a successful build, validate hook behavior on the target device and host versions.
 
 ## Repository layout

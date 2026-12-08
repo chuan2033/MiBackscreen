@@ -1,27 +1,55 @@
 package hook.HyperBackscreen.ui.updater
 
 import android.content.Context
-import hook.HyperBackscreen.ui.util.openUrl
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import hook.HyperBackscreen.BuildConfig
+import hook.HyperBackscreen.bridge.PrefsBridge
+import hook.HyperBackscreen.ui.aegis.AegisEndpoint
+import hook.HyperBackscreen.ui.util.openUrl
+import java.io.File
+import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 
-/** 一条可下载的更新：版本名、发布日期、变更说明、APK 直链。 */
-data class UpdateInfo(
+/** 一个版本的更新说明：Markdown 原文（有的话优先用它排版）、净化后的 HTML、纯文本摘要。 */
+@Serializable
+data class ReleaseNotes(
     val versionName: String,
-    val publishedAt: String,
-    val notes: String,
-    val apkUrl: String,
+    val markdown: String,
+    val html: String,
+    val summary: String,
 )
 
 /**
- * 版本历史的读取结果。[failed] 表示这次没拿到数据（网络或接口异常）且也没有可用的旧缓存，
+ * 一个版本。检查更新时 [changelog] 是这次跨越的全部版本（新的在前），版本历史里为空。
+ * [downloadUrl] 为空表示服务端没有给这台设备可用的安装包。
+ */
+@Serializable
+data class UpdateInfo(
+    val releaseId: Long,
+    val versionName: String,
+    val versionCode: Long,
+    val title: String,
+    val publishedAt: String,
+    val notes: ReleaseNotes,
+    val changelog: List<ReleaseNotes> = emptyList(),
+    /** 强制更新：弹窗不能关闭。 */
+    val force: Boolean = false,
+    val downloadUrl: String = "",
+    val assetId: Long = 0L,
+)
+
+/**
+ * 版本历史的读取结果。[failed] 表示这次没拿到数据且也没有可用的旧缓存，
  * 页面要和「确实没有发布」区分开。
  */
 data class ReleaseHistory(val releases: List<UpdateInfo>, val failed: Boolean)
@@ -34,23 +62,31 @@ sealed interface UpdateCheckResult {
 }
 
 /**
- * 查 GitHub Release 有没有比本机更新的正式版。
+ * 检查更新与版本历史，数据来自 Aegis 发布中心（`/releases/check`、`/releases`）。
  *
- * 结果在进程内缓存，两次真实请求之间至少隔 [MIN_INTERVAL_MS]，避免把 GitHub
- * 对未登录请求的配额（每 IP 每小时 60 次）耗尽。检查失败不覆盖缓存、也不计入节流，
- * 之前查到的新版本会保留，下次可以立即重试。
+ * 是否有新版、更新类型、选哪个安装包都由服务端按版本码、渠道、灰度与 ABI 判定，客户端不比较版本号。
+ * 检查结果在进程内缓存，两次真实请求之间至少隔服务端建议的 `nextCheckAfter`。
+ * 检查失败不覆盖缓存、也不计入节流，之前查到的新版本会保留，下次可以立即重试。
  */
 object UpdateChecker {
 
-    private const val RELEASES_URL =
-        "https://api.github.com/repos/chuan2033/Farside/releases"
-    private const val MIN_INTERVAL_MS = 10L * 60 * 1000
+    private const val PLATFORM = "android"
+    private const val DEFAULT_INTERVAL_MS = 10L * 60 * 1000
+    private const val HISTORY_PAGE_SIZE = 50
+
+    private const val EVENT_DOWNLOADED = "downloaded"
+    private const val EVENT_INSTALLED = "installed"
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Volatile
     private var cached: UpdateInfo? = null
 
     @Volatile
     private var checkedAt = 0L
+
+    @Volatile
+    private var intervalMs = DEFAULT_INTERVAL_MS
 
     /** 上次真实检查的墙钟时间（毫秒）；0 表示从未检查过。用于「上次检测」展示。 */
     @Volatile
@@ -65,201 +101,232 @@ object UpdateChecker {
     /** 上次成功检查的结果；可能过期，仅供展示。 */
     fun last(): UpdateInfo? = cached
 
-    /** 距上次真实请求是否已满 [MIN_INTERVAL_MS]；从未检查过时为 true。 */
     private fun due(): Boolean {
         val at = checkedAt
-        return at == 0L || SystemClock.elapsedRealtime() - at >= MIN_INTERVAL_MS
+        return at == 0L || SystemClock.elapsedRealtime() - at >= intervalMs
     }
 
     /**
      * 查一次。
      *
-     * @param force 忽略 [MIN_INTERVAL_MS] 节流，强制发起请求；页面上的手动「检查更新」用它，
-     *   否则启动自动检查之后的十分钟内点按钮没有任何反应。
+     * @param force 忽略节流强制发起请求；页面上的手动「检查更新」用它，
+     *   否则启动自动检查之后的间隔内点按钮没有任何反应。
      */
-    suspend fun check(force: Boolean = false): UpdateCheckResult {
+    suspend fun check(context: Context, force: Boolean = false): UpdateCheckResult {
         if (!force && !due()) {
             return cached?.let { UpdateCheckResult.Available(it) } ?: UpdateCheckResult.UpToDate
         }
-        val result = fetch()
-        if (result == UpdateCheckResult.Failed) {
+        val outcome = fetch(context.applicationContext)
+        if (outcome == null) {
             // 失败时保留之前的缓存与检测时间，不能把已查到的新版本清掉、更不能显示成「已是最新」。
             lastCheckFailed = true
-            return result
+            return UpdateCheckResult.Failed
         }
+        val (result, nextCheckAfterSeconds) = outcome
         cached = (result as? UpdateCheckResult.Available)?.info
         lastCheckFailed = false
         checkedAt = SystemClock.elapsedRealtime()
+        intervalMs = if (nextCheckAfterSeconds > 0) nextCheckAfterSeconds * 1000 else DEFAULT_INTERVAL_MS
         lastCheckAtWallClock = System.currentTimeMillis()
         return result
     }
 
-    /**
-     * 全部正式版，新的在前。用于「版本历史」。
-     *
-     * 结果缓存半天（[HISTORY_CACHE_MS]）：内存一份，cacheDir 里再存一份，App 重启后也不用重新请求，
-     * 同样是为了省 GitHub 未登录请求的配额。缓存过期后请求失败时，退回旧缓存继续展示；
-     * 连旧缓存都没有才算失败。[force] 用于页面上的「重试」，跳过缓存直接请求。
-     */
-    suspend fun history(context: Context, force: Boolean = false): ReleaseHistory = withContext(Dispatchers.IO) {
-        val now = System.currentTimeMillis()
-        val cached = historyCache ?: readHistoryCache(context)?.also { historyCache = it }
-        if (!force && cached != null && now - cached.first in 0 until HISTORY_CACHE_MS) {
-            return@withContext ReleaseHistory(cached.second, failed = false)
+    private suspend fun fetch(context: Context): Pair<UpdateCheckResult, Long>? {
+        if (!AegisEndpoint.isConfigured) {
+            Log.w(TAG, "update check skipped: aegis.properties is missing")
+            return null
         }
-        try {
-            val releases = readReleases()
-            historyCache = now to releases
-            writeHistoryCache(context, now, releases)
-            ReleaseHistory(releases, failed = false)
+        return try {
+            val locale = Locale.getDefault()
+            val payload = AegisEndpoint.call(context) { client ->
+                client.releases.check(
+                    versionCode = BuildConfig.VERSION_CODE.toLong(),
+                    platform = PLATFORM,
+                    abis = Build.SUPPORTED_ABIS.orEmpty().toList(),
+                    osVersion = Build.VERSION.SDK_INT,
+                    deviceId = AegisEndpoint.deviceId(context),
+                    model = Build.MODEL.orEmpty(),
+                    locale = locale.toLanguageTag(),
+                    region = locale.country.ifBlank { null },
+                )
+            }
+            val check = decode(payload, ReleaseCheck.serializer()) ?: ReleaseCheck()
+            Log.i(
+                TAG,
+                "update check: hasUpdate=${check.hasUpdate} type=${check.updateType} " +
+                    "target=${check.release?.versionCode} next=${check.nextCheckAfter}s",
+            )
+            val release = check.release
+            val result = if (check.hasUpdate && release != null) {
+                UpdateCheckResult.Available(check.toUpdateInfo(release))
+            } else {
+                UpdateCheckResult.UpToDate
+            }
+            result to check.nextCheckAfter
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
-            Log.w("Farside", "release history failed", e)
-            cached?.let { ReleaseHistory(it.second, failed = false) } ?: ReleaseHistory(emptyList(), failed = true)
+            Log.w(TAG, "update check failed", e)
+            null
         }
     }
 
-    private const val HISTORY_CACHE_MS = 12L * 60 * 60 * 1000
-    private const val HISTORY_CACHE_FILE = "release_history.json"
-
-    /** 内存里的版本历史缓存：(拉取时间, 列表)。 */
-    @Volatile
-    private var historyCache: Pair<Long, List<UpdateInfo>>? = null
-
-    private fun readHistoryCache(context: Context): Pair<Long, List<UpdateInfo>>? = try {
-        val file = java.io.File(context.cacheDir, HISTORY_CACHE_FILE)
-        if (!file.isFile) {
-            null
-        } else {
-            val root = JSONObject(file.readText())
-            val array = root.getJSONArray("releases")
-            val list = (0 until array.length()).map { i ->
-                val item = array.getJSONObject(i)
-                UpdateInfo(
-                    versionName = item.getString("versionName"),
-                    publishedAt = item.optString("publishedAt", ""),
-                    notes = item.optString("notes", ""),
-                    apkUrl = item.getString("apkUrl"),
-                )
-            }
-            root.getLong("fetchedAt") to list
+    /**
+     * 全部可见的版本，新的在前。用于「版本历史」。
+     *
+     * 非空结果缓存 [HISTORY_CACHE_MS]：内存一份，cacheDir 里再存一份，App 重启后离线也能看；空结果每次都重新请求。
+     * 缓存过期后请求失败时，退回旧缓存继续展示；连旧缓存都没有才算失败。[force] 用于页面上的「重试」。
+     */
+    suspend fun history(context: Context, force: Boolean = false): ReleaseHistory = withContext(Dispatchers.IO) {
+        val app = context.applicationContext
+        val now = System.currentTimeMillis()
+        val cachedHistory = historyCache ?: readHistoryCache(app)?.also { historyCache = it }
+        // 空列表不算有效缓存：服务端某一刻还没有版本（例如刚接入、尚未导入），不能让页面一小时内都显示为空。
+        if (!force && cachedHistory != null && cachedHistory.releases.isNotEmpty() &&
+            now - cachedHistory.fetchedAt in 0 until HISTORY_CACHE_MS
+        ) {
+            return@withContext ReleaseHistory(cachedHistory.releases, failed = false)
         }
+        try {
+            val releases = readHistory(app)
+            val fresh = HistoryCache(now, releases)
+            historyCache = fresh
+            writeHistoryCache(app, fresh)
+            ReleaseHistory(releases, failed = false)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            Log.w(TAG, "release history failed", e)
+            cachedHistory?.let { ReleaseHistory(it.releases, failed = false) }
+                ?: ReleaseHistory(emptyList(), failed = true)
+        }
+    }
+
+    /** 逐页取完：服务端每页最多 50 条。 */
+    private suspend fun readHistory(context: Context): List<UpdateInfo> {
+        check(AegisEndpoint.isConfigured) { "aegis.properties is missing" }
+        val deviceId = AegisEndpoint.deviceId(context)
+        val releases = ArrayList<UpdateInfo>()
+        var page = 1
+        while (true) {
+            val payload = AegisEndpoint.call(context) { client ->
+                client.releases.history(page, HISTORY_PAGE_SIZE, PLATFORM, deviceId)
+            }
+            val result = decode(payload, ReleasePage.serializer()) ?: ReleasePage()
+            result.items.mapTo(releases) { it.toUpdateInfo() }
+            if (result.items.isEmpty() || page >= result.totalPages) break
+            page++
+        }
+        Log.i(TAG, "release history: ${releases.size} versions")
+        return releases.sortedByDescending { it.versionCode }
+    }
+
+    private const val HISTORY_CACHE_MS = 60L * 60 * 1000
+    private const val HISTORY_CACHE_FILE = "release_history_aegis.json"
+
+    @Serializable
+    private data class HistoryCache(val fetchedAt: Long, val releases: List<UpdateInfo>)
+
+    @Volatile
+    private var historyCache: HistoryCache? = null
+
+    private fun readHistoryCache(context: Context): HistoryCache? = try {
+        val file = File(context.cacheDir, HISTORY_CACHE_FILE)
+        if (!file.isFile) null
+        else AegisEndpoint.json.decodeFromString(HistoryCache.serializer(), file.readText())
     } catch (e: Exception) {
-        Log.w("Farside", "release history cache unreadable", e)
+        Log.w(TAG, "release history cache unreadable", e)
         null
     }
 
-    private fun writeHistoryCache(context: Context, fetchedAt: Long, releases: List<UpdateInfo>) {
+    private fun writeHistoryCache(context: Context, cache: HistoryCache) {
         try {
-            val array = JSONArray()
-            releases.forEach { info ->
-                array.put(
-                    JSONObject()
-                        .put("versionName", info.versionName)
-                        .put("publishedAt", info.publishedAt)
-                        .put("notes", info.notes)
-                        .put("apkUrl", info.apkUrl)
-                )
-            }
-            val root = JSONObject().put("fetchedAt", fetchedAt).put("releases", array)
-            val file = java.io.File(context.cacheDir, HISTORY_CACHE_FILE)
-            val tmp = java.io.File(context.cacheDir, "$HISTORY_CACHE_FILE.tmp")
-            tmp.writeText(root.toString())
+            val file = File(context.cacheDir, HISTORY_CACHE_FILE)
+            val tmp = File(context.cacheDir, "$HISTORY_CACHE_FILE.tmp")
+            tmp.writeText(AegisEndpoint.json.encodeToString(HistoryCache.serializer(), cache))
             if (!tmp.renameTo(file)) tmp.delete()
         } catch (e: Exception) {
-            Log.w("Farside", "release history cache write failed", e)
+            Log.w(TAG, "release history cache write failed", e)
         }
     }
 
-    private suspend fun fetch(): UpdateCheckResult = withContext(Dispatchers.IO) {
-        try {
-            // GitHub 按创建时间排序：先发 1.3.0、后给旧分支补发 1.2.7 时，第一条是 1.2.7。
-            // 取版本号最大的一条，而不是列表第一条。
-            val newest = readReleases().maxWithOrNull { a, b -> compareVersions(a.versionName, b.versionName) }
-                ?: return@withContext UpdateCheckResult.UpToDate
-            if (!versionAfter(newest.versionName, BuildConfig.VERSION_NAME)) {
-                return@withContext UpdateCheckResult.UpToDate
-            }
-            UpdateCheckResult.Available(newest)
-        } catch (e: Exception) {
-            Log.w("Farside", "update check failed", e)
-            UpdateCheckResult.Failed
+    /**
+     * 用浏览器打开安装包地址。打开成功后上报一次「开始下载」，并记下这个版本，
+     * 新版本首次启动时据此上报「已安装」。
+     */
+    fun openDownload(context: Context, info: UpdateInfo): Boolean {
+        if (info.downloadUrl.isBlank()) return false
+        if (!openUrl(context, info.downloadUrl)) return false
+        val app = context.applicationContext
+        PrefsBridge.writeAegisPendingInstall(app, info.versionCode, info.releaseId, info.assetId)
+        report(app, info.releaseId, EVENT_DOWNLOADED, info.assetId)
+        return true
+    }
+
+    /**
+     * 启动时调用：上次从这里下载的版本现在已经装上，上报一次「已安装」。
+     * 同一设备同一天同一事件服务端只计一次。
+     */
+    fun reportInstalledIfUpdated(context: Context) {
+        val app = context.applicationContext
+        val pending = PrefsBridge.readAegisPendingInstall(app) ?: return
+        val versionCode = pending[0]
+        if (BuildConfig.VERSION_CODE.toLong() < versionCode) return
+        PrefsBridge.clearAegisPendingInstall(app)
+        if (BuildConfig.VERSION_CODE.toLong() == versionCode) {
+            report(app, pending[1], EVENT_INSTALLED, pending[2])
         }
     }
 
-    /** 拉取并解析 Release 列表，只保留带 APK 直链、且 tag 可解析的正式版，新的在前。 */
-    private fun readReleases(): List<UpdateInfo> {
-        val connection = URL(RELEASES_URL).openConnection() as HttpURLConnection
-        return try {
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 10_000
-            connection.setRequestProperty("Accept", "application/vnd.github+json")
-            connection.setRequestProperty("User-Agent", "Farside")
-            // 非 200（限流、服务异常）算失败而不是「没有发布」，交给调用方区分。
-            val code = connection.responseCode
-            if (code != HttpURLConnection.HTTP_OK) throw java.io.IOException("HTTP $code")
-            val body = connection.inputStream.bufferedReader().use { it.readText() }
-            val array = JSONArray(body)
-            val out = ArrayList<UpdateInfo>()
-            for (i in 0 until array.length()) {
-                val release = array.getJSONObject(i)
-                if (release.optBoolean("prerelease", false)) continue
-                val tag = release.optString("tag_name", "").removePrefix("v").trim()
-                if (!looksLikeVersion(tag)) continue
-                val apk = apkUrl(release) ?: continue
-                out.add(
-                    UpdateInfo(
-                        versionName = tag,
-                        publishedAt = release.optString("published_at", ""),
-                        notes = cleanNotes(release.optString("body", "")),
-                        apkUrl = apk
+    /** 漏斗上报。失败只记日志：统计不该打断更新流程。 */
+    private fun report(context: Context, releaseId: Long, event: String, assetId: Long) {
+        if (releaseId <= 0L || !AegisEndpoint.isConfigured) return
+        scope.launch {
+            try {
+                AegisEndpoint.call(context) { client ->
+                    client.releases.reportEvent(
+                        releaseId = releaseId,
+                        event = event,
+                        assetId = assetId.takeIf { it > 0L },
+                        deviceId = AegisEndpoint.deviceId(context),
                     )
-                )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                Log.i(TAG, "release event report failed: $event", e)
             }
-            out
-        } finally {
-            connection.disconnect()
         }
     }
 
-    private fun apkUrl(release: JSONObject): String? {
-        val assets = release.optJSONArray("assets") ?: return null
-        for (i in 0 until assets.length()) {
-            val url = assets.getJSONObject(i).optString("browser_download_url", "")
-            if (url.endsWith(".apk", ignoreCase = true)) return url
+    private fun <T> decode(element: JsonElement, serializer: kotlinx.serialization.KSerializer<T>): T? =
+        if (element is JsonNull) null else AegisEndpoint.json.decodeFromJsonElement(serializer, element)
+
+    private fun ReleaseCheck.toUpdateInfo(release: ReleaseView): UpdateInfo {
+        val asset = asset ?: release.assets.firstOrNull()
+        val crossed = changelog.map {
+            ReleaseNotes(it.version, it.notesMarkdown, it.notes, it.summary)
         }
-        return null
+        return release.toUpdateInfo().copy(
+            changelog = crossed.ifEmpty { listOf(release.notesOf()) },
+            force = updateType.equals("force", ignoreCase = true),
+            downloadUrl = asset?.downloadUrl.orEmpty(),
+            assetId = asset?.id ?: 0L,
+        )
     }
 
-    /** 裁掉 GitHub 自动生成的「Full Changelog」跳转，其余按原文保留。 */
-    private fun cleanNotes(body: String): String {
-        val marker = "**Full Changelog**"
-        val index = body.indexOf(marker)
-        val trimmed = if (index >= 0) body.substring(0, index) else body
-        return trimmed.trim()
-    }
+    private fun ReleaseView.toUpdateInfo(): UpdateInfo = UpdateInfo(
+        releaseId = id,
+        versionName = version,
+        versionCode = versionCode,
+        title = title,
+        publishedAt = publishedAt,
+        notes = notesOf(),
+        downloadUrl = assets.firstOrNull()?.downloadUrl.orEmpty(),
+        assetId = assets.firstOrNull()?.id ?: 0L,
+    )
 
-    /** 形如 1.2.3，最少两段、全数字。 */
-    private fun looksLikeVersion(value: String): Boolean {
-        val parts = value.split('.')
-        return parts.size >= 2 && parts.all { segment ->
-            segment.isNotEmpty() && segment.all(Char::isDigit)
-        }
-    }
+    private fun ReleaseView.notesOf() = ReleaseNotes(version, notesMarkdown, notes, summary)
 
-    /** a 是否比 b 新；按点分段逐段比，段数更多且在共同段相等时算新。 */
-    private fun versionAfter(a: String, b: String): Boolean = compareVersions(a, b) > 0
-
-    /** 按点分段逐段比较；共同段相等时段数更多的算新。无法解析的段按 0 处理。 */
-    private fun compareVersions(a: String, b: String): Int {
-        val pa = a.split('.').map { it.toIntOrNull() ?: 0 }
-        val pb = b.split('.').map { it.toIntOrNull() ?: 0 }
-        val n = minOf(pa.size, pb.size)
-        for (i in 0 until n) {
-            if (pa[i] != pb[i]) return pa[i].compareTo(pb[i])
-        }
-        return pa.size.compareTo(pb.size)
-    }
-
-    /** 用浏览器打开 APK 直链，交给浏览器自动下载。 */
-    fun openDownload(context: Context, info: UpdateInfo): Boolean = openUrl(context, info.apkUrl)
+    private const val TAG = "Farside"
 }
