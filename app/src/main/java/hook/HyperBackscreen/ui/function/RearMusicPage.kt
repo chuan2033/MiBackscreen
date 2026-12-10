@@ -35,6 +35,12 @@ internal fun LazyListScope.rearMusicSettings(
     item(key = "card") {
         SectionTitle(text = stringResource(R.string.rear_music_section_card))
         CardBlock(pressFeedbackType = PressFeedbackType.None) {
+            SwitchPreference(
+                checked = rearMedia.rearMusicCard,
+                onCheckedChange = { onRearMediaChange(RearMediaSwitch.REAR_MUSIC_CARD, it) },
+                title = stringResource(R.string.rear_music_card_title),
+                summary = stringResource(R.string.rear_music_card_summary)
+            )
             ArrowPreference(
                 title = stringResource(R.string.music_widget_whitelist_title),
                 summary = musicWhitelistSummary(musicWidgetWhitelistPackages),

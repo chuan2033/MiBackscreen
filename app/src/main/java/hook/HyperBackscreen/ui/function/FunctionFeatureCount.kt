@@ -41,6 +41,7 @@ internal fun countEnabledFunctions(
     rearMedia.videoUnlockLimits,
     rearMedia.videoKeepAudio,
     rearMedia.rearLyric,
+    rearMedia.rearMusicCard,
 ).count { it }
 
 /** 背屏视频壁纸三项与背屏实时歌词的开关值，一起在界面层级间传递。 */
@@ -51,6 +52,7 @@ internal data class RearMediaSwitches(
     val rearLyric: Boolean = false,
     /** 歌词的子选项，不单独计入开启数。 */
     val rearLyricInAod: Boolean = false,
+    val rearMusicCard: Boolean = false,
 )
 
 /** [RearMediaSwitches] 里的单项，用于开关回调。 */
@@ -60,4 +62,5 @@ internal enum class RearMediaSwitch {
     VIDEO_KEEP_AUDIO,
     REAR_LYRIC,
     REAR_LYRIC_IN_AOD,
+    REAR_MUSIC_CARD,
 }

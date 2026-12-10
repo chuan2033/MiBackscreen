@@ -194,6 +194,7 @@ internal class RearLyricSource(
             paused = state != null && state != PlaybackState.PLAYING && state != PlaybackState.BUFFERING,
             title = lyric.title.takeIf { it.isNotBlank() },
             timeline = timelineOf(lyric),
+            document = documentOf(lyric),
             anchor = ProgressAnchor(
                 position = position,
                 speed = speed,
@@ -211,6 +212,40 @@ internal class RearLyricSource(
             timelineSource = lyric
             return built
         }
+
+        @Volatile private var documentSource: Any? = null
+        @Volatile private var document: LyricDocument? = null
+
+        private fun documentOf(lyric: com.hchen.superlyricapi.model.Lyric): LyricDocument? {
+            if (documentSource === lyric) return document
+            val built = runCatching {
+                LyricDocument.of(
+                    lyric.lines.map { line ->
+                        RawLyricLine(
+                            text = line.text,
+                            start = line.start,
+                            end = line.end,
+                            words = line.words.orEmpty().map { LyricWord(it.text.orEmpty(), it.start, it.end) },
+                            translation = line.translation,
+                            phonetic = line.phonetic,
+                        )
+                    },
+                    lyric.title,
+                )
+            }.getOrNull()
+            if (hook.HyperBackscreen.BuildConfig.DEBUG) {
+                val withWords = lyric.lines.filter { !it.words.isNullOrEmpty() }
+                val sample = withWords.firstOrNull()
+                log(
+                    "SuperLyric v4 document: lines=${lyric.lines.size} rawWordLines=${withWords.size} " +
+                        "sample='${sample?.text}' [${sample?.start}-${sample?.end}] " +
+                        "words=${sample?.words?.take(4)?.joinToString { "${it.text}@${it.start}-${it.end}" }}",
+                )
+            }
+            document = built
+            documentSource = lyric
+            return built
+        }
     }
 
     /**
@@ -225,6 +260,7 @@ internal class RearLyricSource(
         private var cachedSession: LyricSession? = null
         private var cachedLines: Array<out SuperLyricLine?>? = null
         private var cachedTimeline: LyricTimeline? = null
+        private var cachedDocument: LyricDocument? = null
 
         private val stub = object : ISuperLyricReceiver.Stub() {
             override fun onLyric(publisher: String?, data: SuperLyricData?) {
@@ -243,6 +279,7 @@ internal class RearLyricSource(
                         cachedSession = null
                         cachedLines = null
                         cachedTimeline = null
+                        cachedDocument = null
                     }
                 }
                 this@RearLyricSource.onStop(session)
@@ -273,6 +310,7 @@ internal class RearLyricSource(
             val session = LyricSession(publisher, data.lyricId)
             val title = runCatching { data.title }.getOrNull()
             var timeline: LyricTimeline? = null
+            var document: LyricDocument? = null
             val lines = synchronized(cacheLock) {
                 // 主动拉取的数据不带发布方：歌词 id 相同就当同一段会话，不清掉已缓存的全量歌词。
                 val cached = cachedSession
@@ -281,23 +319,36 @@ internal class RearLyricSource(
                 if (!same) {
                     cachedLines = null
                     cachedTimeline = null
+                    cachedDocument = null
                     cachedSession = session
                 }
                 if (data.hasAllLyrics()) {
+                    val all = data.allLyrics.orEmpty().filterNotNull()
                     cachedLines = data.allLyrics
                     cachedTimeline = runCatching {
-                        LyricTimeline.of(
-                            data.allLyrics.orEmpty().filterNotNull().map { TimedLine(it.text, it.startTime, it.endTime) },
-                            title,
-                        )
+                        LyricTimeline.of(all.map { TimedLine(it.text, it.startTime, it.endTime) }, title)
                     }.getOrNull()
+                    cachedDocument = runCatching { LyricDocument.of(all.map(::rawLineOf), title) }.getOrNull()
                 }
                 timeline = cachedTimeline
+                document = cachedDocument
                 cachedLines
             }
             val index = if (data.hasCurrentLyricIndex()) data.currentLyricIndex else -1
             val line = data.lyric ?: data.getLyricAt(index) ?: lines?.getOrNull(index)
-            return LyricLineUpdate(session, line?.text, title = title, timeline = timeline)
+            return LyricLineUpdate(session, line?.text, title = title, timeline = timeline, document = document)
+        }
+
+        private fun rawLineOf(line: SuperLyricLine): RawLyricLine {
+            val translation = runCatching { line.translation }.getOrNull()
+            return RawLyricLine(
+                text = line.text,
+                start = line.startTime,
+                end = line.endTime,
+                words = runCatching { line.words?.filterNotNull()?.map { LyricWord(it.word.orEmpty(), it.startTime, it.endTime) } }
+                    .getOrNull(),
+                translation = translation,
+            )
         }
     }
 

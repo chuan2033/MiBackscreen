@@ -440,6 +440,9 @@ internal fun RearScreenApp() {
         if (after.rearLyricInAod != before.rearLyricInAod) {
             sendRearLyricSync(context, Constants.KEY_REAR_LYRIC_IN_AOD, after.rearLyricInAod)
         }
+        if (after.rearMusicCard != before.rearMusicCard) {
+            sendRearLyricSync(context, Constants.KEY_REAR_MUSIC_CARD, after.rearMusicCard)
+        }
         val scopes = linkedSetOf<String>()
         if (after.enable18ProFeatures != before.enable18ProFeatures) {
             scopes += listOf(
@@ -901,6 +904,21 @@ internal fun RearScreenApp() {
                             }
                         }
                     }
+                    RearMediaSwitch.REAR_MUSIC_CARD -> if (!savingRearLyric) {
+                        savingRearLyric = true
+                        rearMedia = rearMedia.copy(rearMusicCard = newValue)
+                        scope.launch {
+                            try {
+                                val saved = withContext(Dispatchers.IO) {
+                                    PrefsBridge.writeRearMusicCardFromUi(context, newValue)
+                                }
+                                if (saved) sendRearLyricSync(context, Constants.KEY_REAR_MUSIC_CARD, newValue)
+                                else feedback.show(savedPending)
+                            } finally {
+                                savingRearLyric = false
+                            }
+                        }
+                    }
                 }
             }
         )
@@ -1049,6 +1067,7 @@ private fun rearMediaOf(values: ModulePreferencesSnapshot) = RearMediaSwitches(
     videoKeepAudio = values.rearVideoKeepAudio,
     rearLyric = values.enableRearLyric,
     rearLyricInAod = values.rearLyricInAod,
+    rearMusicCard = values.rearMusicCard,
 )
 
 private fun sendAutoWallpaperSync(context: Context, interval: Int) {

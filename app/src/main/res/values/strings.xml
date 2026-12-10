@@ -375,6 +375,8 @@
     <string name="rear_lyric_status_label" translatable="false">SuperLyric</string>
     <string name="rear_lyric_in_aod_title">Show lyrics on rear AOD</string>
     <string name="rear_lyric_in_aod_summary">Uses slightly more battery</string>
+    <string name="rear_music_card_title">Farside music card</string>
+    <string name="rear_music_card_summary">Blurred artwork backdrop, flowing colors and word-by-word lyrics on the rear music card</string>
     <string name="rear_lyric_status_checking">Checking…</string>
     <string name="rear_lyric_status_v4">Connected · 4.x</string>
     <string name="rear_lyric_status_legacy">Connected · 3.x</string>

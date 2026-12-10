@@ -4,6 +4,8 @@ import static hook.HyperBackscreen.hook.util.HookReflection.findClass;
 import static hook.HyperBackscreen.hook.util.HookReflection.findDeclaredConstructor;
 import static hook.HyperBackscreen.hook.util.HookReflection.findDeclaredMethod;
 
+import android.content.Context;
+import android.graphics.Bitmap;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
@@ -13,11 +15,13 @@ import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
 import java.util.List;
 
 import hook.HyperBackscreen.common.Constants;
 import hook.HyperBackscreen.hook.ModuleMain;
 import hook.HyperBackscreen.lyric.RearLyricHost;
+import hook.HyperBackscreen.rearmusic.RearMusicCardHost;
 
 /**
  * 背屏实时歌词在背屏中心里的 Hook 点，全部是 MAML 稳定名（{@code com.miui.maml.*} 未混淆）：
@@ -40,6 +44,7 @@ public final class RearLyricHooks {
     private static final String MUSIC_CONTROL = "com.miui.maml.elements.MusicControlScreenElement";
     private static final String SCREEN_ELEMENT = "com.miui.maml.elements.ScreenElement";
     private static final String SCREEN_ELEMENT_ROOT = "com.miui.maml.ScreenElementRoot";
+    private static final String MAML_VIEW = "com.miui.maml.component.MamlView";
     /** 背屏自带音乐卡片里歌手行 Text 的名字（smart_assistant/music/manifest.xml）。 */
     private static final String STOCK_ARTIST_TEXT = "album_artist_text";
 
@@ -119,6 +124,55 @@ public final class RearLyricHooks {
         });
         installAodCommandHook(classLoader);
         module.log(Log.INFO, Constants.LOG_TAG, "Rear lyric hooks installed");
+        installMusicCardHooks(classLoader, music, root);
+    }
+
+    /**
+     * Farside 音乐卡片的挂载点，全部是 MAML 稳定名：
+     * <ul>
+     *   <li>{@code MamlView.initMamlview(Context, ScreenElementRoot)} 之后：根节点里有背屏自带音乐卡片时挂上新卡片；</li>
+     *   <li>{@code ScreenElementRoot.selfResume()} 之前：已接管的根节点不恢复渲染循环（画面已被盖住）；</li>
+     *   <li>{@code MusicControlScreenElement.updateArtwork(Bitmap)} 之后：封面变化；</li>
+     *   <li>{@code MamlView.sendCommand}：只观察 enterAod / exitAod / pause / resume。</li>
+     * </ul>
+     */
+    private void installMusicCardHooks(@NonNull ClassLoader classLoader, @NonNull Class<?> music, @NonNull Class<?> root) {
+        RearMusicCardHost.INSTANCE.install(module);
+        Class<?> mamlView = findClass(MAML_VIEW, classLoader);
+        Method init = mamlView == null ? null : findDeclaredMethod(mamlView, "initMamlview", Context.class, root);
+        Method selfResume = findDeclaredMethod(root, "selfResume");
+        if (init == null || selfResume == null) {
+            module.log(Log.WARN, Constants.LOG_TAG, "Rear music card skipped: MamlView#initMamlview or selfResume not found");
+            return;
+        }
+        boolean held = module.hookMethodIfPresent(selfResume, SCREEN_ELEMENT_ROOT + "#selfResume", chain -> {
+            if (RearMusicCardHost.INSTANCE.shouldHoldPaused(chain.getThisObject())) return null;
+            return chain.proceed();
+        });
+        if (!held) return;
+        module.hookMethodIfPresent(init, MAML_VIEW + "#initMamlview", chain -> {
+            Object result = chain.proceed();
+            List<Object> args = chain.getArgs();
+            Object rootObject = args.size() > 1 ? args.get(1) : null;
+            if (rootObject != null) {
+                Object element = RearLyricHost.stockElementOf(rootObject);
+                if (element != null) {
+                    RearMusicCardHost.INSTANCE.onMamlViewInit(chain.getThisObject(), rootObject, element);
+                }
+            }
+            return result;
+        });
+        module.hookMethodIfPresent(findDeclaredMethod(music, "updateArtwork", Bitmap.class),
+                MUSIC_CONTROL + "#updateArtwork", chain -> {
+                    Object result = chain.proceed();
+                    RearMusicCardHost.INSTANCE.onElementChanged(chain.getThisObject());
+                    return result;
+                });
+        MamlCommandHook.addInterceptor(module, classLoader, (view, command, resend) -> {
+            RearMusicCardHost.INSTANCE.onMamlCommand(view, command);
+            return false;
+        });
+        module.log(Log.INFO, Constants.LOG_TAG, "Rear music card hooks installed");
     }
 
     private void installAodCommandHook(@NonNull ClassLoader classLoader) {

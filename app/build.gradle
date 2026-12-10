@@ -176,6 +176,8 @@ dependencies {
     implementation 'org.luckypray:dexkit:2.2.0'
     // 背屏实时歌词：SuperLyric 3.x（super_lyric）与 4.x（super_lyric.v4）两套 AIDL 都在这个包里，LGPL。
     implementation 'com.github.HChenX:SuperLyricApi:4.0'
+    // Farside 音乐卡片：从封面取流动背景的配色。
+    implementation 'androidx.palette:palette:1.0.0'
     // 公告、检查更新、版本历史走 Aegis 发布中心，见 libs/aegis-sdk/README.md。
     implementation project(':aegis-sdk')
     testImplementation 'org.luckypray:dexkit:2.2.0'

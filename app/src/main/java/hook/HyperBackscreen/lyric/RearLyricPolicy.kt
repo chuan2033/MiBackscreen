@@ -157,6 +157,8 @@ internal data class LyricLineUpdate(
     val timeline: LyricTimeline? = null,
     /** v4 帧里的进度快照；3.x 没有。 */
     val anchor: ProgressAnchor? = null,
+    /** 带逐字时间、翻译、音译的完整歌词（拿到过全量歌词才有），Farside 音乐卡片用。 */
+    val document: LyricDocument? = null,
 )
 
 /** 宿主 updateAlbum 的三个参数。 */
@@ -230,18 +232,22 @@ internal object RearLyricPolicy {
     fun lyricToShow(line: LyricLineUpdate?, card: LyricCardState): String? {
         if (!card.enabled || line == null) return null
         val text = normalize(line.text) ?: return null
-        val publisher = line.session.publisher?.takeIf { it.isNotBlank() }
-        if (publisher != null) {
-            if (publisher != card.cardPackage) return null
-        } else {
-            // 主动拉取的「当前这一句」没有发布方包名：歌名和卡片正在播的歌一致才显示。
-            val title = line.title?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-            if (title != card.cardTitle?.trim()) return null
-        }
+        if (!belongsToCard(line, card.cardPackage, card.cardTitle)) return null
         if (!card.cardPlaying || line.paused) return null
         if (card.inAod) return if (card.showInAod) text else null
         if (!card.cardVisible || !card.launcherResumed) return null
         return text
+    }
+
+    /**
+     * 歌词是不是卡片正在播放的那个 App 的：有发布方包名时按包名比较；主动拉取的「当前这一句」没有发布方，
+     * 歌名和卡片正在播的歌一致才算（防止 A 的歌词出现在 B 的卡片上）。
+     */
+    fun belongsToCard(line: LyricLineUpdate, cardPackage: String?, cardTitle: String?): Boolean {
+        val publisher = line.session.publisher?.takeIf { it.isNotBlank() }
+        if (publisher != null) return publisher == cardPackage
+        val title = line.title?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        return title == cardTitle?.trim()
     }
 
     /** [title] 是不是当前这首里的一句歌词（时间轴里有，或等于最近推送的那一句）。 */

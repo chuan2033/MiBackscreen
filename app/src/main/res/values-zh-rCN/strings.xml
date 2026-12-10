@@ -370,6 +370,8 @@
     <string name="rear_lyric_status_checking">检测中…</string>
     <string name="rear_lyric_in_aod_title">息屏时也显示歌词</string>
     <string name="rear_lyric_in_aod_summary">耗电略高</string>
+    <string name="rear_music_card_title">Farside 音乐卡片</string>
+    <string name="rear_music_card_summary">背屏音乐卡片改用模糊封面、流动配色和逐字歌词</string>
     <string name="rear_lyric_status_v4">已连接 · 4.x</string>
     <string name="rear_lyric_status_legacy">已连接 · 3.x</string>
     <string name="rear_lyric_status_unavailable">服务未生效</string>

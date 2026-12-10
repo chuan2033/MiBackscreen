@@ -295,6 +295,7 @@ internal object FeedbackLogExporter {
         appendLine("rear_video_keep_audio=${PrefsBridge.readRearVideoKeepAudioForUi(context)}")
         appendLine("enable_rear_lyric=${PrefsBridge.readEnableRearLyricForUi(context)}")
         appendLine("rear_lyric_in_aod=${PrefsBridge.readRearLyricInAodForUi(context)}")
+        appendLine("rear_music_card=${PrefsBridge.readRearMusicCardForUi(context)}")
         appendLine("super_lyric_status=${SuperLyricAvailability.detect(context).name}")
         appendLine("super_lyric_server_api=${SuperLyricAvailability.serverApiVersion()}")
         appendLine("floating_nav_bar=${PrefsBridge.readFloatingNavBar(context)}")

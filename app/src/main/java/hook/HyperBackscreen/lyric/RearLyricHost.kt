@@ -12,6 +12,7 @@ import android.util.Log
 import hook.HyperBackscreen.bridge.PrefsBridge
 import hook.HyperBackscreen.common.BackgroundTasks
 import hook.HyperBackscreen.common.Constants
+import hook.HyperBackscreen.rearmusic.RearMusicCardHost
 import io.github.libxposed.api.XposedModule
 import java.lang.ref.WeakReference
 import java.lang.reflect.Field
@@ -115,6 +116,16 @@ internal object RearLyricHost {
     fun onCardChanged(element: Any) {
         if (!isTracked(element)) return
         runOnMain { applyCard(element) }
+        RearMusicCardHost.onElementChanged(element)
+    }
+
+    /** [root] 里背屏自带音乐卡片的 MusicControl 元素；没有返回 null。Farside 音乐卡片按它挂载。 */
+    @JvmStatic
+    fun stockElementOf(root: Any): Any? {
+        val candidates = synchronized(lock) { cards.entries.filter { it.value.stock }.map { it.key } }
+        return candidates.firstOrNull { element ->
+            runCatching { element.javaClass.getMethod("getRoot").invoke(element) === root }.getOrDefault(false)
+        }
     }
 
     /**
@@ -174,6 +185,7 @@ internal object RearLyricHost {
     fun afterUpdateAlbum(element: Any) {
         if (!isTracked(element)) return
         runOnMain { applyCard(element) }
+        RearMusicCardHost.onElementChanged(element)
     }
 
     // ---- 背屏桌面 / 息屏 ----
@@ -190,12 +202,15 @@ internal object RearLyricHost {
             if (current?.isRegistered == true) runCatching { BackgroundTasks.execute { current.pullLatest() } }
         }
         runOnMain { applyAll() }
+        RearMusicCardHost.onLauncherResumed()
+        notifyMusicCard()
     }
 
     @JvmStatic
     fun onLauncherPaused() {
         synchronized(lock) { launcherResumed = false }
         runOnMain { applyAll() }
+        RearMusicCardHost.onLauncherPaused()
     }
 
     @JvmStatic
@@ -276,7 +291,14 @@ internal object RearLyricHost {
         when (key) {
             Constants.KEY_ENABLE_REAR_LYRIC -> setEnabled(value)
             Constants.KEY_REAR_LYRIC_IN_AOD -> setShowInAod(value)
+            Constants.KEY_REAR_MUSIC_CARD -> RearMusicCardHost.setEnabled(value)
         }
+    }
+
+    /** 把最新歌词与两个歌词开关交给 Farside 音乐卡片。 */
+    private fun notifyMusicCard() {
+        val line = synchronized(lock) { latest }
+        RearMusicCardHost.onLyricState(line, isEnabled(), isShowInAod())
     }
 
     private fun setEnabled(enabled: Boolean) {
@@ -289,11 +311,13 @@ internal object RearLyricHost {
             synchronized(lock) { latest = null }
         }
         runOnMain { applyAll() }
+        notifyMusicCard()
     }
 
     private fun setShowInAod(enabled: Boolean) {
         PrefsBridge.setRemoteBooleanOverride(Constants.KEY_REAR_LYRIC_IN_AOD, enabled)
         runOnMain { applyAll() }
+        notifyMusicCard()
     }
 
     private fun isShowInAod(): Boolean {
@@ -328,6 +352,7 @@ internal object RearLyricHost {
                     val value = intent.getBooleanExtra(Constants.EXTRA_PREFERENCE_VALUE, false)
                     when (intent.getStringExtra(Constants.EXTRA_PREFERENCE_KEY)) {
                         Constants.KEY_REAR_LYRIC_IN_AOD -> setShowInAod(value)
+                        Constants.KEY_REAR_MUSIC_CARD -> RearMusicCardHost.setEnabled(value)
                         // 旧版模块 App 不带键名：就是总开关。
                         null, Constants.KEY_ENABLE_REAR_LYRIC -> setEnabled(value)
                     }
@@ -355,6 +380,7 @@ internal object RearLyricHost {
     private fun onLine(update: LyricLineUpdate) {
         synchronized(lock) { latest = update }
         applyAll()
+        notifyMusicCard()
     }
 
     private fun onStop(stop: LyricSession) {
@@ -364,6 +390,7 @@ internal object RearLyricHost {
             latest = null
         }
         applyAll()
+        notifyMusicCard()
     }
 
     // ---- 写卡片（主线程） ----
@@ -401,11 +428,13 @@ internal object RearLyricHost {
                 null
             }
             val line = pushed?.let { RearLyricPolicy.resolveLine(it, progress?.position, title) }
-            val text = RearLyricPolicy.lyricToShow(line, state)
+            // Farside 音乐卡片接管了画面：原卡片的歌名行、歌手行和歌词变量都恢复原样，歌词由新卡片显示。
+            val takenOver = card.stock && RearMusicCardHost.isTakenOver(element)
+            val text = if (takenOver) null else RearLyricPolicy.lyricToShow(line, state)
             // 发布方只推了全量歌词、不逐句推送时，按时间轴在下一句开始时再刷新。
             val sameApp = pushed?.session?.publisher.let { it.isNullOrBlank() || it == state.cardPackage }
             val onScreen = if (aod) state.showInAod else state.cardVisible && resumed
-            if (pushed != null && sameApp && state.enabled && state.cardPlaying && onScreen) {
+            if (!takenOver && pushed != null && sameApp && state.enabled && state.cardPlaying && onScreen) {
                 RearLyricPolicy.nextTimelineDelay(pushed, progress?.position, progress?.speed ?: 1f, title, TIMELINE_MAX_DELAY_MS)
                     ?.let(::scheduleTick)
             }
