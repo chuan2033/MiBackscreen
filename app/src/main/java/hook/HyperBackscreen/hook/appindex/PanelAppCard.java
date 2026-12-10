@@ -63,21 +63,33 @@ public final class PanelAppCard {
     /** 上一次导出资源包时的描述内容；不变就不重写 zip。 */
     @Nullable
     private static volatile String lastPackageContent;
+    /** 本进程是否已按模块当前的 panel_icon 核对过导出的图标文件。 */
+    private static volatile boolean iconSynced;
 
     /**
      * 确保官方应用卡资源齐全。这条路径挂在宿主高频调用上，所以只在内容真的变了时才写盘：
-     * 图标只导一次；预览图按签名判断；描述 / 元数据 / 资源包按内容比较。
+     * 图标每个进程核对一次，与模块当前资源画出的内容不同才重写；预览图按签名判断；
+     * 描述 / 元数据 / 资源包按内容比较。
      */
     public static boolean ensureOfficialResources() {
         Context context = hostContext();
         if (context == null) return false;
         String description = buildDescriptionXml(context);
         String meta = buildMetaJson(context);
-        return exportOfficialImage(context, Constants.MODULE_PANEL_CARD_ICON, false, () -> renderSquare(context))
+        return ensureIcon(context)
                 && ensurePreviews(context, false)
                 && exportTextFile(Constants.MODULE_PANEL_CARD_DESCRIPTION, description, true)
                 && exportTextFile(Constants.MODULE_PANEL_CARD_META, meta, true)
                 && exportRearScreenPackage(context, description, meta);
+    }
+
+    /** 模块更新图标后，已导出的旧 app_icon.png 在宿主进程下次启动时按新资源重写。 */
+    private static synchronized boolean ensureIcon(@NonNull Context context) {
+        if (iconSynced && new File(Constants.MODULE_PANEL_CARD_ICON).isFile()) return true;
+        boolean ok = exportOfficialImage(context, Constants.MODULE_PANEL_CARD_ICON,
+                true, () -> renderSquare(context));
+        if (ok) iconSynced = true;
+        return ok;
     }
 
     private static synchronized boolean ensurePreviews(@NonNull Context context, boolean force) {
@@ -237,17 +249,29 @@ public final class PanelAppCard {
         grantDirectoryAccess(parent);
         Bitmap bitmap = render.get();
         if (bitmap == null) return false;
+        byte[] bytes;
+        try {
+            java.io.ByteArrayOutputStream encoded = new java.io.ByteArrayOutputStream();
+            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, encoded)) return false;
+            bytes = encoded.toByteArray();
+        } catch (Throwable e) {
+            Log.w(Constants.LOG_TAG, "Official panel card image encode failed: " + path, e);
+            return false;
+        } finally {
+            bitmap.recycle();
+        }
+        // 内容没变就不重写，文件时间戳保持不变，智能助理也就不会无谓地清图片缓存。
+        if (target.isFile() && target.length() == bytes.length && sameContent(target, bytes)) {
+            grantReadable(target);
+            return true;
+        }
         File tmp = tempFor(target);
         boolean replaced = false;
         try (FileOutputStream out = new FileOutputStream(tmp, false)) {
-            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) return false;
+            out.write(bytes);
             out.getFD().sync();
             grantReadable(tmp);
-            if (!tmp.renameTo(target)) {
-                //noinspection ResultOfMethodCallIgnored
-                tmp.delete();
-                return false;
-            }
+            if (!tmp.renameTo(target)) return false;
             grantReadable(target);
             replaced = true;
             return true;
@@ -255,8 +279,7 @@ public final class PanelAppCard {
             Log.w(Constants.LOG_TAG, "Official panel card image export failed: " + path, e);
             return false;
         } finally {
-            bitmap.recycle();
-            // 压缩失败 / 异常时清掉临时文件，不在资源目录里留垃圾。
+            // 写入失败 / 异常时清掉临时文件，不在资源目录里留垃圾。
             if (!replaced) {
                 //noinspection ResultOfMethodCallIgnored
                 tmp.delete();

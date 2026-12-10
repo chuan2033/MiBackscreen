@@ -125,9 +125,9 @@ public final class PersonalAssistantHooks {
      * 缓存图片（没有带修改时间的签名），而模块每次面板设置变化都在同一路径重画预览 PNG，
      * 所以列表里的小卡片已经是新面板，详情页却一直拿缓存里的旧图。
      *
-     * <p>这里在详情页创建前比较模块两张预览图的「修改时间 + 大小」，和上次记下的不一样就清掉
-     * 智能助理的 Glide 内存缓存和磁盘缓存，让它重新读文件。Glide 的缓存键算不出来，只能整体清；
-     * 但只在预览图真的变过、并且用户打开了应用卡详情时才清一次，代价是其它卡片缩略图重新解码一遍。
+     * <p>这里在详情页创建前比较模块两张预览图和应用卡图标的「修改时间 + 大小」，和上次记下的不一样
+     * 就清掉智能助理的 Glide 内存缓存和磁盘缓存，让它重新读文件。Glide 的缓存键算不出来，只能整体清；
+     * 但只在这些图片真的变过、并且用户打开了应用卡详情时才清一次，代价是其它卡片缩略图重新解码一遍。
      */
     private void installPanelCardPreviewRefresh(@NonNull ClassLoader classLoader) {
         Class<?> detailActivity = findClass(
@@ -154,7 +154,8 @@ public final class PersonalAssistantHooks {
     private void refreshStalePanelCardPreview(@NonNull Context context, @NonNull ClassLoader classLoader) {
         try {
             String stamp = previewStamp(Constants.MODULE_PANEL_CARD_PREVIEW_LIGHT)
-                    + "|" + previewStamp(Constants.MODULE_PANEL_CARD_PREVIEW_DARK);
+                    + "|" + previewStamp(Constants.MODULE_PANEL_CARD_PREVIEW_DARK)
+                    + "|" + previewStamp(Constants.MODULE_PANEL_CARD_ICON);
             SharedPreferences prefs = context.getSharedPreferences(PANEL_PREVIEW_PREFS, Context.MODE_PRIVATE);
             if (stamp.equals(prefs.getString(PANEL_PREVIEW_STAMP_KEY, null))) return;
 
