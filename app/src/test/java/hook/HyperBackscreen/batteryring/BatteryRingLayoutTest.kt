@@ -65,4 +65,16 @@ class BatteryRingLayoutTest {
         assertEquals("0", entries[Constants.KEY_BATTERY_PERCENT_SHADOW])
         assertEquals(false, BatteryRingLayout.of(BatteryPercentPosition.RIGHT) { entries[it] }.percentShadowEnabled)
     }
+
+    @Test
+    fun musicColorDefaultsOnAndOnlyExplicitZeroTurnsItOff() {
+        assertEquals(true, layout().musicColorEnabled)
+        assertEquals(true, BatteryRingLayout.defaultFor(BatteryPercentPosition.LEFT).musicColorEnabled)
+        assertEquals(true, layout(Constants.KEY_BATTERY_MUSIC_COLOR to "garbage").musicColorEnabled)
+        assertEquals(false, layout(Constants.KEY_BATTERY_MUSIC_COLOR to "0").musicColorEnabled)
+        val off = BatteryRingLayout.defaultFor(BatteryPercentPosition.RIGHT).copy(musicColorEnabled = false)
+        val entries = off.entries(BatteryPercentPosition.RIGHT).toMap()
+        assertEquals("0", entries[Constants.KEY_BATTERY_MUSIC_COLOR])
+        assertEquals(false, BatteryRingLayout.of(BatteryPercentPosition.RIGHT) { entries[it] }.musicColorEnabled)
+    }
 }

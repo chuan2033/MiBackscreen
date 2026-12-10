@@ -70,6 +70,25 @@ internal class RearMusicGeometry private constructor(
     val coverProgressTop: Float = coverTop + coverSize + 52f * unit
     val timeLabelSize: Float = 22f * unit
     val timeLabelBaseline: Float get() = coverProgressTop + progressHeight + 32f * unit
+
+    /** 拖动进度条时进度条加粗到这个高度。 */
+    val scrubProgressHeight: Float = 12f * unit
+
+    /** ([x], [y]) 是否按在封面模式的进度条上：上下各放宽 [PROGRESS_TOUCH_SLOP]，左右各放宽一半。 */
+    fun hitsCoverProgress(x: Float, y: Float): Boolean {
+        val slop = PROGRESS_TOUCH_SLOP * unit
+        val center = coverProgressTop + progressHeight / 2f
+        if (abs(y - center) > slop) return false
+        return x >= contentLeft - slop / 2f && x <= progressRight(coverProgressTop) + slop / 2f
+    }
+
+    /** 手指在 [x] 时对应的进度（0 到 1）。 */
+    fun coverScrubFraction(x: Float): Float {
+        val left = contentLeft
+        val right = progressRight(coverProgressTop)
+        if (right <= left) return 0f
+        return ((x - left) / (right - left)).coerceIn(0f, 1f)
+    }
     /** 按钮的触控区边长；图标按它的一半左右绘制。 */
     val buttonSize: Float = 128f * unit
     val buttonCenterY: Float = height - 116f * unit
@@ -112,6 +131,9 @@ internal class RearMusicGeometry private constructor(
 
         /** 拿不到圆角信息时进度条右端离卡片右边的距离（设计稿像素，按 101 像素圆角估算）。 */
         const val FALLBACK_CORNER_INSET = 64f
+
+        /** 进度条触控区在进度条上下各放宽的距离（设计稿像素）。 */
+        const val PROGRESS_TOUCH_SLOP = 30f
 
         fun of(width: Float, height: Float, bottomRightCorner: Corner? = null): RearMusicGeometry? {
             if (width <= 0f || height <= 0f) return null

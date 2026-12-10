@@ -21,6 +21,7 @@ import android.text.TextUtils
 import android.view.Choreographer
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import hook.HyperBackscreen.lyric.LyricDocument
@@ -46,6 +47,8 @@ import kotlin.math.sin
 internal class RearMusicCardView(
     context: Context,
     private val onControl: (String) -> Unit,
+    /** 跳到指定位置（毫秒），经宿主卡片的 MediaController 发给播放器。 */
+    private val onSeek: (Long) -> Unit,
     /** 绘制、逐帧回调或触摸出错：宿主侧摘下这张卡片、恢复原卡片。 */
     private val onFailure: (RearMusicCardView, Throwable) -> Unit,
 ) : View(context) {
@@ -59,6 +62,8 @@ internal class RearMusicCardView(
         val duration: Long,
         val anchor: ProgressAnchor?,
         val artwork: Bitmap?,
+        /** 播放器支持跳转（PlaybackState 带 ACTION_SEEK_TO）。 */
+        val seekable: Boolean,
     )
 
     /** 当前可以显示的歌词：完整歌词（逐字），或者只有推送来的当前这一句。 */
@@ -136,7 +141,7 @@ internal class RearMusicCardView(
     private var laidOutDocument: LyricDocument? = null
     private var laidOutWidth = 0f
     private var blocks: List<LineBlock> = emptyList()
-    private val scroll = Spring()
+    private val scroll = LyricScroller()
     private var scrollReady = false
     private var focusIndex = -1
     /** 本帧歌词模式里当前句的位置（上沿），息屏过渡从这里出发；没有当前句为 null。 */
@@ -158,6 +163,25 @@ internal class RearMusicCardView(
     private var aodElapsed = 0f
     private var aodOmega = 0f
     private var aodFrames = 0
+
+    // ---- 拖动进度条 ----
+    private var scrubbing = false
+    private var scrubFraction = 0f
+    /** 进度条加粗程度：0 正常，1 拖动中。 */
+    private var scrubAmount = 0f
+    /** 刚跳转过的位置：播放器回传新进度之前按它显示，[seekAnchorUntil] 之后作废。 */
+    private var seekAnchor: ProgressAnchor? = null
+    private var seekAnchorUntil = 0L
+
+    // ---- 手动浏览歌词 ----
+    /** 用户滚到了别处：不再自动跟随当前句，所有句子去掉模糊，停手 [BROWSE_HOLD_MS] 后回到当前句。 */
+    private var browsing = false
+    /** 浏览程度：0 自动跟随，1 浏览中，用于模糊与透明度过渡。 */
+    private var browseAmount = 0f
+    private var lyricDragging = false
+    private var velocityTracker: VelocityTracker? = null
+    private var lastTouchY = 0f
+    private val endBrowse = Runnable { stopBrowsing() }
 
     private val revertToLyrics = Runnable {
         userCover = false
@@ -221,7 +245,11 @@ internal class RearMusicCardView(
     fun setLyrics(next: Lyrics?) {
         val documentChanged = lyrics?.document !== next?.document
         lyrics = next
-        if (documentChanged) scrollReady = false
+        if (documentChanged) {
+            scrollReady = false
+            cancelLyricGesture()
+            stopBrowsing(animate = false)
+        }
         updateLoop()
         invalidate()
         if (aod) scheduleAodRefresh()
@@ -235,6 +263,12 @@ internal class RearMusicCardView(
         if (!changed && showLyricInAod == lyricInAod) return
         aod = inAod
         showLyricInAod = lyricInAod
+        if (changed && inAod) {
+            // 进息屏时手上的操作全部作废：不跳转，歌词回到当前句。
+            cancelScrub()
+            cancelLyricGesture()
+            stopBrowsing(animate = false)
+        }
         if (changed) {
             val target = if (inAod) 1f else 0f
             if (animate && isAttachedToWindow && isShown) {
@@ -282,6 +316,11 @@ internal class RearMusicCardView(
         togglePending = false
         removeCallbacks(revertToLyrics)
         removeCallbacks(aodRefresh)
+        removeCallbacks(seekToLine)
+        seekLinePending = false
+        cancelScrub()
+        cancelLyricGesture()
+        stopBrowsing(animate = false)
         super.onDetachedFromWindow()
     }
 
@@ -325,7 +364,8 @@ internal class RearMusicCardView(
     private fun updateLoop() {
         val visible = isAttachedToWindow && isShown
         val awake = active && !aod &&
-            (track?.playing == true || !scroll.isSettled || backdrop.isTransitioning || modeAnimating() || feedbackAnimating())
+            (track?.playing == true || !scroll.isSettled || backdrop.isTransitioning || modeAnimating() ||
+                feedbackAnimating() || gestureAnimating())
         val want = visible && (aodAnimating() || awake)
         if (want == looping) return
         if (want) {
@@ -348,6 +388,10 @@ internal class RearMusicCardView(
     }
 
     private fun aodAnimating(): Boolean = abs(aodProgress - aodTo) > 0.0005f
+
+    /** 拖动进度条、浏览歌词，或者它们的过渡还没走完。 */
+    private fun gestureAnimating(): Boolean =
+        scrubbing || scrubAmount > 0f || browsing || browseAmount > 0f || lyricDragging
 
     private fun advance(seconds: Float) {
         val transitioning = aodAnimating()
@@ -374,11 +418,13 @@ internal class RearMusicCardView(
         val target = if (currentMode() == Mode.LYRIC) 1f else 0f
         val delta = seconds / MODE_SWITCH_SECONDS
         modeProgress = if (modeProgress < target) min(target, modeProgress + delta) else max(target, modeProgress - delta)
+        scrubAmount = approach(scrubAmount, if (scrubbing) 1f else 0f, seconds / SCRUB_GROW_SECONDS)
+        browseAmount = approach(browseAmount, if (browsing) 1f else 0f, seconds / BROWSE_FADE_SECONDS)
         // 封面模式没有逐字动画，背景流动 30 帧足够。
         val now = SystemClock.uptimeMillis()
         val lyricMode = modeProgress > 0f
         if (transitioning || lyricMode || modeAnimating() || !scroll.isSettled || feedbackAnimating() ||
-            now - lastDrawUptime >= COVER_FRAME_MS
+            gestureAnimating() || now - lastDrawUptime >= COVER_FRAME_MS
         ) {
             invalidate()
         }
@@ -405,9 +451,14 @@ internal class RearMusicCardView(
     }
 
     private fun position(): Long {
-        val anchor = ProgressAnchor.freshest(track?.anchor, lyrics?.anchor) ?: return 0L
+        val pending = seekAnchor?.takeIf { SystemClock.uptimeMillis() < seekAnchorUntil }
+        val anchor = ProgressAnchor.freshest(ProgressAnchor.freshest(track?.anchor, lyrics?.anchor), pending) ?: return 0L
         return anchor.positionAt(SystemClock.elapsedRealtime()) + VISUAL_LEAD_MS
     }
+
+    /** 进度条和时长标签显示的位置：拖动中显示手指所在位置。 */
+    private fun displayPosition(duration: Long): Long =
+        if (scrubbing) (scrubFraction * duration).toLong() else position().coerceIn(0L, duration)
 
     // ================= 绘制 =================
 
@@ -571,7 +622,7 @@ internal class RearMusicCardView(
     /** [alpha] 是封面 / 歌词两种模式之间的切换，[fade] 是进息屏时的淡出。 */
     private fun drawCoverMode(canvas: Canvas, g: RearMusicGeometry, alpha: Float, fade: Float, skipInfo: Boolean) {
         if (!skipInfo) drawInfo(canvas, coverInfo(g), alpha * fade)
-        drawProgress(canvas, g, g.coverProgressTop, alpha * fade)
+        drawProgress(canvas, g, g.coverProgressTop, alpha * fade, grow = easeOut(scrubAmount))
         drawTimeLabels(canvas, g, alpha * fade)
         drawButtons(canvas, g, alpha * fade)
     }
@@ -581,9 +632,10 @@ internal class RearMusicCardView(
         if (alpha <= 0f) return
         val current = track ?: return
         if (current.duration <= 0L) return
-        val elapsed = position().coerceIn(0L, current.duration)
+        val elapsed = displayPosition(current.duration)
         timePaint.textSize = g.timeLabelSize
-        timePaint.alpha = (alpha * TIME_LABEL_ALPHA * 255).toInt()
+        // 拖动时时长标签提亮，方便看清要跳到哪里。
+        timePaint.alpha = (alpha * lerp(TIME_LABEL_ALPHA, 1f, scrubAmount) * 255).toInt()
         canvas.drawText(formatTime(elapsed), g.contentLeft, g.timeLabelBaseline, timePaint)
         val remaining = "-" + formatTime(current.duration - elapsed)
         val right = g.progressRight(g.coverProgressTop)
@@ -699,22 +751,29 @@ internal class RearMusicCardView(
         canvas.drawRoundRect(rect, size * 0.05f, size * 0.05f, fillPaint)
     }
 
-    private fun drawProgress(canvas: Canvas, g: RearMusicGeometry, top: Float, alpha: Float) {
+    /** [top] 是正常粗细时的上沿；[grow] 为 1 时（拖动中）以中线为准加粗到 [RearMusicGeometry.scrubProgressHeight]。 */
+    private fun drawProgress(canvas: Canvas, g: RearMusicGeometry, top: Float, alpha: Float, grow: Float = 0f) {
         if (alpha <= 0f) return
         val current = track ?: return
         if (current.duration <= 0L) return
-        val fraction = (position().toFloat() / current.duration).coerceIn(0f, 1f)
-        val radius = g.progressHeight / 2f
+        val fraction = (displayPosition(current.duration).toFloat() / current.duration).coerceIn(0f, 1f)
+        val height = lerp(g.progressHeight, g.scrubProgressHeight, grow)
+        val barTop = top + (g.progressHeight - height) / 2f
+        val radius = height / 2f
         fillPaint.shader = null
         fillPaint.clearShadowLayer()
         fillPaint.color = Color.WHITE
-        fillPaint.alpha = (alpha * 56).toInt()
+        fillPaint.alpha = (alpha * lerp(56f, 80f, grow)).toInt()
         val left = g.contentLeft
         val right = g.progressRight(top)
-        rect.set(left, top, right, top + g.progressHeight)
+        rect.set(left, barTop, right, barTop + height)
         canvas.drawRoundRect(rect, radius, radius, fillPaint)
         val end = left + (right - left) * fraction
-        if (end - left < g.progressHeight) return
+        // 进度太短画不出圆角条：不画，拖动中仍画末端圆点，手指能看到它在哪。
+        if (end - left < height) {
+            if (grow > 0f) drawProgressKnob(canvas, left + radius, barTop + radius, height, alpha * grow, backdrop.accentColor)
+            return
+        }
         rect.right = end
         // 已播放部分：封面强调色渐变到白色。
         val accent = backdrop.accentColor
@@ -735,12 +794,16 @@ internal class RearMusicCardView(
         canvas.clipRect(rect)
         canvas.drawRoundRect(rect, radius, radius, fillPaint)
         canvas.restore()
-        // 末端发光点。
+        drawProgressKnob(canvas, end - radius, barTop + radius, height, alpha, accent)
+    }
+
+    /** 进度条末端的发光圆点。 */
+    private fun drawProgressKnob(canvas: Canvas, cx: Float, cy: Float, height: Float, alpha: Float, accent: Int) {
         fillPaint.shader = null
         fillPaint.color = Color.WHITE
         fillPaint.alpha = (alpha * 255).toInt()
-        fillPaint.setShadowLayer(g.progressHeight * 2.2f, 0f, 0f, Color.argb((alpha * 190).toInt(), Color.red(accent), Color.green(accent), Color.blue(accent)))
-        canvas.drawCircle(end - radius, top + radius, g.progressHeight * 0.9f, fillPaint)
+        fillPaint.setShadowLayer(height * 2.2f, 0f, 0f, Color.argb((alpha * 190).toInt(), Color.red(accent), Color.green(accent), Color.blue(accent)))
+        canvas.drawCircle(cx, cy, height * 0.9f, fillPaint)
         fillPaint.clearShadowLayer()
     }
 
@@ -857,10 +920,12 @@ internal class RearMusicCardView(
             index >= 0 -> blocks[index].top
             else -> blocks[0].top - slot - g.lyricLineGap
         }
+        // 手动浏览范围：间奏前的留白到最后一句。
+        scroll.setBounds(blocks[0].top - slot - g.lyricLineGap, blocks.last().top)
         if (!scrollReady) {
             scroll.snapTo(target)
             scrollReady = true
-        } else if (scroll.target != target) {
+        } else if (!browsing && scroll.target != target) {
             scroll.animateTo(target)
             updateLoop()
         }
@@ -868,6 +933,7 @@ internal class RearMusicCardView(
         val focus = focusY(g)
         val reference = if (interlude != null) interlude.nextIndex else max(index, 0)
         val hardware = canvas.isHardwareAccelerated
+        val browse = easeInOut(browseAmount)
         for ((lineIndex, block) in blocks.withIndex()) {
             val top = focus + block.top - scroll.value
             if (top > g.lyricBottom + g.lyricFontSize || top + block.height < g.lyricTop - g.lyricFontSize * 2f) continue
@@ -878,8 +944,10 @@ internal class RearMusicCardView(
                 drawnCurrentTop = top
                 if (!skipCurrent) drawCurrentLine(canvas, g, block, top, position, alpha * edgeFade * fade)
             } else {
-                val lineAlpha = alpha * edgeFade * fade * idleAlpha(distance)
-                if (hardware) drawIdleNode(canvas, g, block, top, distance, lineAlpha)
+                // 浏览时所有句子去掉模糊、同一亮度，方便找到想跳的那句。
+                val lineAlpha = alpha * edgeFade * fade * lerp(idleAlpha(distance), BROWSE_ALPHA, browse)
+                val blurLevel = (min(distance, MAX_BLUR_LEVEL) * (1f - browse) + 0.5f).toInt()
+                if (hardware) drawIdleNode(canvas, g, block, top, blurLevel, lineAlpha)
                 else drawIdleText(canvas, g, block, top, lineAlpha, 0f)
             }
         }
@@ -999,10 +1067,9 @@ internal class RearMusicCardView(
         }
     }
 
-    /** 非当前句：录进 RenderNode，按与当前句的距离加模糊；只有模糊档位变化时才重新录制。 */
-    private fun drawIdleNode(canvas: Canvas, g: RearMusicGeometry, block: LineBlock, top: Float, distance: Int, alpha: Float) {
+    /** 非当前句：录进 RenderNode，按 [level]（与当前句的距离）加模糊；只有模糊档位变化时才重新录制。 */
+    private fun drawIdleNode(canvas: Canvas, g: RearMusicGeometry, block: LineBlock, top: Float, level: Int, alpha: Float) {
         if (alpha <= 0f) return
-        val level = min(distance, MAX_BLUR_LEVEL)
         val pad = BLUR_PAD * g.unit
         val node = block.node ?: RenderNode("FarsideLyric").also { block.node = it }
         if (block.nodeBlurLevel != level || !node.hasDisplayList()) {
@@ -1107,30 +1174,33 @@ internal class RearMusicCardView(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (failed) return false
         try {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                velocityTracker?.recycle()
+                velocityTracker = VelocityTracker.obtain()
+            }
+            velocityTracker?.addMovement(event)
             when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downX = event.x
-                    downY = event.y
-                    downTime = event.eventTime
-                    // 按下即给反馈，不等抬起。
-                    val button = buttonAt(event.x, event.y)
-                    if (button >= 0) {
-                        pressedButton = button
-                        pressHeld = true
-                        updateLoop()
-                        invalidate()
-                    }
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val moved = abs(event.x - downX) > touchSlop || abs(event.y - downY) > touchSlop
-                    if (moved) releasePress()
-                }
+                MotionEvent.ACTION_DOWN -> onTouchDown(event.x, event.y, event.eventTime)
+                MotionEvent.ACTION_MOVE -> onTouchMove(event.x, event.y)
                 MotionEvent.ACTION_UP -> {
-                    releasePress()
-                    val moved = abs(event.x - downX) > touchSlop || abs(event.y - downY) > touchSlop
-                    if (!moved && event.eventTime - downTime < TAP_TIMEOUT_MS) onTap(event.x, event.y)
+                    when {
+                        scrubbing -> finishScrub()
+                        lyricDragging -> finishLyricDrag()
+                        else -> {
+                            releasePress()
+                            val moved = abs(event.x - downX) > touchSlop || abs(event.y - downY) > touchSlop
+                            if (!moved && event.eventTime - downTime < TAP_TIMEOUT_MS) onTap(event.x, event.y)
+                        }
+                    }
+                    if (browsing && !lyricDragging) scheduleBrowseEnd()
+                    recycleVelocityTracker()
                 }
-                MotionEvent.ACTION_CANCEL -> releasePress()
+                MotionEvent.ACTION_CANCEL -> {
+                    cancelScrub()
+                    cancelLyricGesture()
+                    releasePress()
+                    if (browsing) scheduleBrowseEnd()
+                }
             }
         } catch (error: Throwable) {
             fail(error)
@@ -1138,16 +1208,64 @@ internal class RearMusicCardView(
         return true
     }
 
+    private fun onTouchDown(x: Float, y: Float, time: Long) {
+        downX = x
+        downY = y
+        downTime = time
+        lastTouchY = y
+        if (browsing) {
+            // 手指按住时继续浏览；按住正在滑行的歌词会让它停下。
+            removeCallbacks(endBrowse)
+            if (scroll.flinging) scroll.snapTo(scroll.value)
+        }
+        if (canScrub(x, y)) {
+            startScrub(x)
+            return
+        }
+        // 按下即给反馈，不等抬起。
+        val button = buttonAt(x, y)
+        if (button >= 0) {
+            pressedButton = button
+            pressHeld = true
+            updateLoop()
+            invalidate()
+        }
+    }
+
+    private fun onTouchMove(x: Float, y: Float) {
+        val g = geometry
+        when {
+            scrubbing -> {
+                if (g != null) scrubFraction = g.coverScrubFraction(x)
+                invalidate()
+            }
+            lyricDragging -> {
+                scroll.dragBy(lastTouchY - y)
+                invalidate()
+            }
+            else -> {
+                val dx = abs(x - downX)
+                val dy = abs(y - downY)
+                if (dx > touchSlop || dy > touchSlop) releasePress()
+                // 竖向拖动交给歌词；横向拖动留给宿主左右翻卡片。
+                if (dy > touchSlop && dy > dx && canBrowseLyrics()) startLyricDrag()
+            }
+        }
+        lastTouchY = y
+    }
+
     /**
-     * 单击：封面模式的三个按钮立即响应（和原卡片一致）；点封面切换封面 / 歌词模式；其它位置不处理。
-     * 切换要等一个双击间隔才生效，期间来了第二下就当作双击息屏，取消切换，不影响宿主的双击手势。
+     * 单击：封面模式的三个按钮立即响应（和原卡片一致）；点封面切换封面 / 歌词模式；浏览歌词时点某一句跳到那一句；
+     * 其它位置不处理。切换和跳句要等一个双击间隔才生效，期间来了第二下就当作双击息屏，取消，不影响宿主的双击手势。
      */
     private fun onTap(x: Float, y: Float) {
         val g = geometry ?: return
         if (aod || aodProgress > 0f) return
-        if (togglePending) {
+        if (togglePending || seekLinePending) {
             removeCallbacks(toggleMode)
+            removeCallbacks(seekToLine)
             togglePending = false
+            seekLinePending = false
             return
         }
         val coverMode = currentMode() == Mode.COVER && modeProgress < 0.5f
@@ -1158,13 +1276,169 @@ internal class RearMusicCardView(
         }
         val cover = if (coverMode) coverInfo(g).cover else headerInfo(g).cover
         val slop = COVER_TOUCH_SLOP * g.unit
-        if (x < cover.left - slop || x > cover.right + slop || y < cover.top - slop || y > cover.bottom + slop) return
-        if (coverMode && usableLyrics() == null) return
-        togglePending = true
-        postDelayed(toggleMode, ViewConfiguration.getDoubleTapTimeout().toLong())
+        if (x >= cover.left - slop && x <= cover.right + slop && y >= cover.top - slop && y <= cover.bottom + slop) {
+            if (coverMode && usableLyrics() == null) return
+            togglePending = true
+            postDelayed(toggleMode, ViewConfiguration.getDoubleTapTimeout().toLong())
+            return
+        }
+        if (browsing && !coverMode && track?.seekable == true) {
+            val line = lineAt(g, y) ?: return
+            pendingLineStart = line.start
+            seekLinePending = true
+            postDelayed(seekToLine, ViewConfiguration.getDoubleTapTimeout().toLong())
+        }
     }
 
     private var togglePending = false
+    private var seekLinePending = false
+    private var pendingLineStart = 0L
+
+    private val seekToLine = Runnable {
+        seekLinePending = false
+        commitSeek(pendingLineStart)
+        stopBrowsing()
+    }
+
+    /** 歌词区里 [y] 处那一句；不在任何一句上返回 null。 */
+    private fun lineAt(g: RearMusicGeometry, y: Float): LyricLine? {
+        if (y < g.lyricTop || y > g.lyricBottom) return null
+        val focus = focusY(g)
+        val half = g.lyricLineGap / 2f
+        return blocks.firstOrNull { block ->
+            val top = focus + block.top - scroll.value
+            y >= top - half && y <= top + block.height + half
+        }?.line
+    }
+
+    // ---- 拖动进度条 ----
+
+    private fun canScrub(x: Float, y: Float): Boolean {
+        val g = geometry ?: return false
+        if (aod || aodProgress > 0f) return false
+        if (currentMode() != Mode.COVER || modeProgress >= 0.5f) return false
+        val current = track ?: return false
+        if (!current.seekable || current.duration <= 0L) return false
+        return g.hitsCoverProgress(x, y)
+    }
+
+    private fun startScrub(x: Float) {
+        val g = geometry ?: return
+        scrubbing = true
+        scrubFraction = g.coverScrubFraction(x)
+        // 宿主卡片列表是左右翻页，按在进度条上时不让它把横向拖动拿走。
+        parent?.requestDisallowInterceptTouchEvent(true)
+        removeCallbacks(revertToLyrics)
+        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        updateLoop()
+        invalidate()
+    }
+
+    private fun finishScrub() {
+        if (!scrubbing) return
+        scrubbing = false
+        val duration = track?.duration ?: 0L
+        if (duration > 0L) {
+            commitSeek((scrubFraction * duration).toLong().coerceIn(0L, duration))
+            performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+        }
+        if (userCover) postDelayed(revertToLyrics, COVER_REVERT_MS)
+        updateLoop()
+        invalidate()
+    }
+
+    private fun cancelScrub() {
+        if (!scrubbing) return
+        scrubbing = false
+        if (userCover) postDelayed(revertToLyrics, COVER_REVERT_MS)
+        updateLoop()
+        invalidate()
+    }
+
+    /** 跳到 [target]：先按新位置显示（进度条、歌词立即跟上），再交给播放器。 */
+    private fun commitSeek(target: Long) {
+        val current = ProgressAnchor.freshest(track?.anchor, lyrics?.anchor)
+        seekAnchor = ProgressAnchor(
+            position = target,
+            speed = current?.speed ?: 1f,
+            elapsedAt = SystemClock.elapsedRealtime(),
+            playing = track?.playing == true,
+        )
+        seekAnchorUntil = SystemClock.uptimeMillis() + SEEK_HOLD_MS
+        onSeek(target)
+        updateLoop()
+        invalidate()
+    }
+
+    // ---- 手动浏览歌词 ----
+
+    private fun canBrowseLyrics(): Boolean {
+        val g = geometry ?: return false
+        if (aod || aodProgress > 0f) return false
+        if (currentMode() != Mode.LYRIC || modeProgress < 0.5f) return false
+        if (usableLyrics()?.document == null || blocks.isEmpty()) return false
+        // 从歌词区开始拖才算，顶部歌名区不算。
+        return downY >= g.lyricTop - g.lyricFontSize * 0.5f
+    }
+
+    private fun startLyricDrag() {
+        lyricDragging = true
+        browsing = true
+        removeCallbacks(endBrowse)
+        removeCallbacks(toggleMode)
+        removeCallbacks(seekToLine)
+        togglePending = false
+        seekLinePending = false
+        parent?.requestDisallowInterceptTouchEvent(true)
+        scroll.startDrag()
+        updateLoop()
+        invalidate()
+    }
+
+    private fun finishLyricDrag() {
+        if (!lyricDragging) return
+        lyricDragging = false
+        val tracker = velocityTracker
+        val velocity = if (tracker != null) {
+            tracker.computeCurrentVelocity(1000)
+            // 手指向上（速度为负）时歌词往后滚。
+            -tracker.yVelocity
+        } else 0f
+        scroll.release(velocity)
+        scheduleBrowseEnd()
+        updateLoop()
+    }
+
+    private fun cancelLyricGesture() {
+        if (lyricDragging) {
+            lyricDragging = false
+            scroll.release(0f)
+        }
+        recycleVelocityTracker()
+    }
+
+    private fun recycleVelocityTracker() {
+        velocityTracker?.recycle()
+        velocityTracker = null
+    }
+
+    private fun scheduleBrowseEnd() {
+        removeCallbacks(endBrowse)
+        postDelayed(endBrowse, BROWSE_HOLD_MS)
+    }
+
+    /** 回到自动跟随当前句。[animate] 为 false 时直接跳回（进息屏、切歌）。 */
+    private fun stopBrowsing(animate: Boolean = true) {
+        removeCallbacks(endBrowse)
+        if (!browsing && browseAmount == 0f) return
+        browsing = false
+        if (!animate) {
+            browseAmount = 0f
+            scrollReady = false
+        }
+        updateLoop()
+        invalidate()
+    }
 
     private val toggleMode = Runnable {
         togglePending = false
@@ -1233,6 +1507,15 @@ internal class RearMusicCardView(
         private const val PRESS_SHRINK = 0.1f
         private const val OPTIMISTIC_PLAY_MS = 2_000L
         private const val AOD_MAX_REFRESH_MS = 30_000L
+        /** 进度条按下加粗、松开恢复的时间。 */
+        private const val SCRUB_GROW_SECONDS = 0.18f
+        /** 跳转后最多这么久按跳转位置显示，之后以播放器回传的进度为准。 */
+        private const val SEEK_HOLD_MS = 3_000L
+        /** 停止滑动歌词这么久之后回到当前句。 */
+        private const val BROWSE_HOLD_MS = 3_000L
+        private const val BROWSE_FADE_SECONDS = 0.3f
+        /** 浏览时非当前句的透明度。 */
+        private const val BROWSE_ALPHA = 0.5f
 
         /** 宿主音乐卡片模板的进出息屏曲线：Folme `-2, 1, 0.72` 与 `-2, 1, 0.5`（临界阻尼，响应时间秒）。 */
         private const val AOD_ENTER_RESPONSE = 0.72
@@ -1253,6 +1536,10 @@ internal class RearMusicCardView(
         private const val BLUR_PAD = 16f
 
         private fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
+
+        /** [value] 以每次最多 [step] 的幅度走向 [target]。 */
+        private fun approach(value: Float, target: Float, step: Float): Float =
+            if (value < target) min(target, value + step) else max(target, value - step)
 
         private fun easeOut(t: Float): Float {
             val inv = 1f - t.coerceIn(0f, 1f)

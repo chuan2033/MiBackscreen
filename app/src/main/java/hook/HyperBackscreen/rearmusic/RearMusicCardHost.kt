@@ -78,13 +78,25 @@ internal object RearMusicCardHost {
             candidates[group]?.let { detach(it) }
             candidates[group] = candidate
             if (isEnabled()) attach(candidate)
+            updateAccent(element)
         }
     }
 
     /** MusicControl 的元数据、封面、播放状态、可见性变化。 */
     fun onElementChanged(element: Any) {
         runOnMain {
-            candidates.values.filter { it.element.get() === element }.forEach(::pushTrack)
+            val mine = candidates.values.filter { it.element.get() === element }
+            mine.forEach(::pushTrack)
+            if (mine.isNotEmpty()) updateAccent(element)
+        }
+    }
+
+    /** MusicControl 销毁（宿主移除了音乐卡片）。 */
+    fun onElementFinished(element: Any) {
+        runOnMain {
+            if (accentElement?.get() !== element) return@runOnMain
+            main.removeCallbacks(clearAccent)
+            clearAccent.run()
         }
     }
 
@@ -173,6 +185,7 @@ internal object RearMusicCardHost {
             val card = RearMusicCardView(
                 group.context,
                 onControl = { name -> press(candidate, name) },
+                onSeek = { position -> seek(candidate, position) },
                 onFailure = { failedCard, error -> onCardFailed(failedCard, error) },
             )
             group.addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -230,6 +243,7 @@ internal object RearMusicCardHost {
                         ProgressAnchor(it.position, it.playbackSpeed, it.lastPositionUpdateTime, it.state == PlaybackState.STATE_PLAYING)
                     },
                     artwork = metadata?.let { artworkOf(it) },
+                    seekable = playback != null && (playback.actions and PlaybackState.ACTION_SEEK_TO) != 0L,
                 )
             )
             pushLyrics(candidate, card)
@@ -284,14 +298,102 @@ internal object RearMusicCardHost {
             return
         }
         val target = WeakReference(card)
+        assetsFor(artwork) { assets -> target.get()?.applyBackdrop(artwork, assets, animate) }
+    }
+
+    private class PaletteRequest(val artwork: Bitmap) {
+        val callbacks = mutableListOf<(RearMusicBackdrop.Assets?) -> Unit>()
+    }
+
+    /** 最近一张封面的取色结果：卡片背景和电量环用同一份，不重复计算。 */
+    private var cachedArtwork = WeakReference<Bitmap>(null)
+    private var cachedAssets: RearMusicBackdrop.Assets? = null
+    private val pendingPalettes = mutableListOf<PaletteRequest>()
+
+    /** 主线程调用，[callback] 也在主线程回来；同一张封面正在计算时合并到同一次。 */
+    private fun assetsFor(artwork: Bitmap, callback: (RearMusicBackdrop.Assets?) -> Unit) {
+        if (sameArtwork(cachedArtwork.get(), artwork)) {
+            callback(cachedAssets)
+            return
+        }
+        pendingPalettes.firstOrNull { sameArtwork(it.artwork, artwork) }?.let {
+            it.callbacks += callback
+            return
+        }
+        val request = PaletteRequest(artwork).also { it.callbacks += callback }
+        pendingPalettes += request
         val submitted = runCatching {
             BackgroundTasks.execute {
                 val assets = runCatching { RearMusicBackdrop.prepare(artwork) }.getOrNull()
-                main.post { target.get()?.applyBackdrop(artwork, assets, animate) }
+                main.post { finishPalette(request, assets) }
             }
         }.isSuccess
-        if (!submitted) card.applyBackdrop(artwork, null, animate)
+        if (!submitted) finishPalette(request, null)
     }
+
+    /**
+     * 两张封面是否是同一张：有的播放器每次刷新元数据都给一个新的 Bitmap 对象，内容不变，
+     * 按像素比较，避免同一张封面反复取色、卡片背景反复淡入淡出。
+     */
+    private fun sameArtwork(a: Bitmap?, b: Bitmap?): Boolean {
+        if (a == null || b == null) return false
+        if (a === b) return true
+        if (a.isRecycled || b.isRecycled || a.width != b.width || a.height != b.height) return false
+        return runCatching { a.sameAs(b) }.getOrDefault(false)
+    }
+
+    private fun finishPalette(request: PaletteRequest, assets: RearMusicBackdrop.Assets?) {
+        pendingPalettes -= request
+        cachedArtwork = WeakReference(request.artwork)
+        cachedAssets = assets
+        request.callbacks.forEach { callback ->
+            runCatching { callback(assets) }.onFailure { log(Log.DEBUG, "Rear music palette callback failed: $it") }
+        }
+    }
+
+    // ================= 电量环取色 =================
+
+    /** 决定电量环颜色的那张音乐卡片（正在播放的那张）。 */
+    private var accentElement: WeakReference<Any>? = null
+    private var accentArtwork = WeakReference<Bitmap>(null)
+    private val clearAccent = Runnable {
+        accentElement = null
+        accentArtwork = WeakReference(null)
+        RearMusicAccent.publish(null)
+        if (hook.HyperBackscreen.BuildConfig.DEBUG) log(Log.INFO, "Rear music accent cleared")
+    }
+
+    /**
+     * 卡片在播放：取封面颜色发布给电量环；停止播放：稍等一会儿再撤掉颜色（切歌时播放状态会短暂变成暂停，
+     * 不让电量环来回闪）。正在播放但封面还没到时保持原来的颜色，封面到了再换。
+     */
+    private fun updateAccent(element: Any) {
+        val refl = reflection(element) ?: return
+        val playing = runCatching { refl.playing(element) }.getOrDefault(false)
+        if (!playing) {
+            if (accentElement?.get() === element) {
+                main.removeCallbacks(clearAccent)
+                main.postDelayed(clearAccent, ACCENT_RELEASE_MS)
+            }
+            return
+        }
+        main.removeCallbacks(clearAccent)
+        accentElement = WeakReference(element)
+        val artwork = runCatching { refl.metadata(element)?.let(::artworkOf) }.getOrNull() ?: return
+        if (RearMusicAccent.color != null && sameArtwork(accentArtwork.get(), artwork)) return
+        accentArtwork = WeakReference(artwork)
+        assetsFor(artwork) { assets ->
+            // 计算期间又换了封面或停止播放：以后来的为准。
+            if (accentArtwork.get() === artwork && accentElement != null) {
+                RearMusicAccent.publish(assets?.vivid)
+                if (hook.HyperBackscreen.BuildConfig.DEBUG) {
+                    log(Log.INFO, "Rear music accent: ${assets?.vivid?.let { String.format("#%08X", it) }}")
+                }
+            }
+        }
+    }
+
+    private const val ACCENT_RELEASE_MS = 1_500L
 
     private fun press(candidate: Candidate, name: String) {
         val element = candidate.element.get() ?: return
@@ -299,6 +401,22 @@ internal object RearMusicCardHost {
         runCatching { refl.press(element, name) }
             .onFailure { log(Log.DEBUG, "Rear music card button $name failed: $it") }
     }
+
+    /**
+     * 跳转进度：经卡片的 MediaController 发给播放器，稍后重读两次播放状态，让卡片拿到播放器回传的新进度。
+     */
+    private fun seek(candidate: Candidate, position: Long) {
+        val element = candidate.element.get() ?: return
+        val refl = reflection ?: return
+        runCatching {
+            val controls = refl.mediaController(element)?.transportControls ?: return
+            controls.seekTo(position)
+            if (hook.HyperBackscreen.BuildConfig.DEBUG) log(Log.INFO, "Rear music card seek to $position ms")
+            SEEK_REFRESH_DELAYS.forEach { delay -> main.postDelayed({ pushTrack(candidate) }, delay) }
+        }.onFailure { log(Log.DEBUG, "Rear music card seek failed: $it") }
+    }
+
+    private val SEEK_REFRESH_DELAYS = longArrayOf(400L, 1_500L)
 
     // ================= 工具 =================
 

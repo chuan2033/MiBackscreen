@@ -109,6 +109,7 @@ internal object RearLyricHost {
     @JvmStatic
     fun onCardFinished(element: Any) {
         synchronized(lock) { cards.remove(element) }
+        RearMusicCardHost.onElementFinished(element)
     }
 
     /** 可见性 / 播放状态 / 根暂停恢复变化后重新判断。 */

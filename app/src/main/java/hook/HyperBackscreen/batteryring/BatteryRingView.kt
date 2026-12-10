@@ -1,5 +1,6 @@
 package hook.HyperBackscreen.batteryring
 
+import android.animation.ArgbEvaluator
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
@@ -15,6 +16,7 @@ import android.os.BatteryManager
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
+import hook.HyperBackscreen.rearmusic.RearMusicAccent
 
 @SuppressLint("ViewConstructor", "DiscouragedApi")
 internal class BatteryRingView(
@@ -66,6 +68,21 @@ internal class BatteryRingView(
         override fun onReceive(context: Context, intent: Intent) { update(intent) }
     }
 
+    /** 正在播放的歌曲封面颜色（[RearMusicAccent]），没有在听歌时为 null。 */
+    private var musicAccent: Int? = null
+    private val accentListener = RearMusicAccent.Listener { color ->
+        musicAccent = color
+        invalidate()
+    }
+
+    /** 线条颜色变化（换歌、开始 / 停止听歌、充电状态变化）时从旧颜色渐变到新颜色。 */
+    private var colorFrom = 0
+    private var colorTo = 0
+    private var colorFraction = 1f
+    private var colorReady = false
+    private var colorAnimator: ValueAnimator? = null
+    private val argbEvaluator = ArgbEvaluator()
+
     init {
         isClickable = false
         isFocusable = false
@@ -74,6 +91,10 @@ internal class BatteryRingView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        if (layout.musicColorEnabled) {
+            musicAccent = RearMusicAccent.color
+            RearMusicAccent.addListener(accentListener)
+        }
         runCatching {
             val battery = context.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED),
                 Context.RECEIVER_EXPORTED)
@@ -85,6 +106,9 @@ internal class BatteryRingView(
     override fun onDetachedFromWindow() {
         animator?.cancel()
         animator = null
+        colorAnimator?.cancel()
+        colorAnimator = null
+        RearMusicAccent.removeListener(accentListener)
         stopSweep()
         if (registered) runCatching { context.unregisterReceiver(receiver) }
         registered = false
@@ -152,6 +176,35 @@ internal class BatteryRingView(
         }
     }
 
+    /** 本帧的线条颜色：[target] 变了就从当前显示的颜色渐变过去；看不见时直接换。 */
+    private fun animatedColor(target: Int): Int {
+        if (!colorReady) {
+            colorReady = true
+            colorFrom = target
+            colorTo = target
+            colorFraction = 1f
+        } else if (target != colorTo) {
+            colorFrom = blendedColor()
+            colorTo = target
+            colorAnimator?.cancel()
+            if (isAttachedToWindow && windowVisibility == VISIBLE) {
+                colorFraction = 0f
+                colorAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                    duration = COLOR_FADE_MS
+                    interpolator = DecelerateInterpolator()
+                    addUpdateListener { colorFraction = it.animatedValue as Float; invalidate() }
+                    start()
+                }
+            } else {
+                colorFraction = 1f
+            }
+        }
+        return blendedColor()
+    }
+
+    private fun blendedColor(): Int =
+        if (colorFraction >= 1f) colorTo else argbEvaluator.evaluate(colorFraction, colorFrom, colorTo) as Int
+
     private fun stopSweep() {
         sweepAnimator?.cancel()
         sweepAnimator = null
@@ -175,13 +228,16 @@ internal class BatteryRingView(
         // A rotated or inset window must not place a calibrated ring over unrelated content.
         if (!geometry.matchesSize(width, height)) return
         // 用户覆盖色优先；未覆盖时沿用 SystemUI 电池资源色，取不到再回落默认三色。
-        val color = overrides.overrideFor(current) ?: colors.getOrPut(current.colorRole) {
+        val stateColor = overrides.overrideFor(current) ?: colors.getOrPut(current.colorRole) {
             runCatching {
                 val resources = systemUiResources ?: return@getOrPut current.fallbackColor
                 val id = resources.getIdentifier(current.colorRole, "color", "com.android.systemui")
                 if (id == 0) current.fallbackColor else resources.getColor(id, null)
             }.getOrDefault(current.fallbackColor)
         }
+        // 听歌时普通状态改用封面颜色；充电、低电量表达的是电池状态，保持原来的颜色。
+        val accent = musicAccent.takeIf { layout.musicColorEnabled && !current.charging && !current.isLow }
+        val color = animatedColor(accent ?: stateColor)
         // 底轨先铺满整圈，已充部分随后盖在上面。放在电量判断之外：0% 时更要画，
         // 否则电量见底反而整圈消失，看起来像功能坏了。
         if (layout.ringTrackVisible) {
@@ -219,3 +275,6 @@ internal class BatteryRingView(
         }
     }
 }
+
+/** 线条换颜色的渐变时长。 */
+private const val COLOR_FADE_MS = 600L

@@ -549,10 +549,16 @@ private enum class BatteryLayoutField(
     val unit: BatteryLayoutUnit,
     /** 布尔项：渲染成开关而不是滑杆，也不参与精确输入弹窗。 */
     val toggle: Boolean = false,
+    /** 开关下方的说明，没有为 null。 */
+    @get:StringRes val summaryRes: Int? = null,
 ) {
     RING_TRACK(R.string.battery_ring_track_title, BatteryLayoutUnit.PIXEL, toggle = true),
     CHARGE_SWEEP(R.string.battery_charge_sweep_title, BatteryLayoutUnit.PIXEL, toggle = true),
     PERCENT_SHADOW(R.string.battery_percent_shadow_title, BatteryLayoutUnit.PIXEL, toggle = true),
+    MUSIC_COLOR(
+        R.string.battery_music_color_title, BatteryLayoutUnit.PIXEL, toggle = true,
+        summaryRes = R.string.battery_music_color_summary,
+    ),
     RING_SCALE(R.string.battery_ring_scale_title, BatteryLayoutUnit.PERCENT),
     RING_STROKE(R.string.battery_ring_stroke_title, BatteryLayoutUnit.PIXEL),
     PERCENT_X(R.string.battery_percent_offset_x_title, BatteryLayoutUnit.OFFSET),
@@ -565,6 +571,7 @@ private enum class BatteryLayoutField(
         RING_TRACK -> if (layout.ringTrackVisible) 1 else 0
         CHARGE_SWEEP -> if (layout.chargeSweepEnabled) 1 else 0
         PERCENT_SHADOW -> if (layout.percentShadowEnabled) 1 else 0
+        MUSIC_COLOR -> if (layout.musicColorEnabled) 1 else 0
         RING_SCALE -> layout.ringScalePercent
         RING_STROKE -> layout.ringStrokeWidth
         PERCENT_X -> layout.percentOffsetXPercent
@@ -578,6 +585,7 @@ private enum class BatteryLayoutField(
         RING_TRACK -> layout.copy(ringTrackVisible = value != 0)
         CHARGE_SWEEP -> layout.copy(chargeSweepEnabled = value != 0)
         PERCENT_SHADOW -> layout.copy(percentShadowEnabled = value != 0)
+        MUSIC_COLOR -> layout.copy(musicColorEnabled = value != 0)
         RING_SCALE -> layout.copy(ringScalePercent = value)
         RING_STROKE -> layout.copy(ringStrokeWidth = value)
         PERCENT_X -> layout.copy(percentOffsetXPercent = value)
@@ -603,7 +611,7 @@ private enum class BatteryLayoutField(
             BatteryRingLayout.PERCENT_TEXT_WEIGHT_MIN..BatteryRingLayout.PERCENT_TEXT_WEIGHT_MAX
         LOW_THRESHOLD -> BatteryRingLayout.LOW_THRESHOLD_MIN..BatteryRingLayout.LOW_THRESHOLD_MAX
         // 开关不用区间，给个占位值让调用方不必特判。
-        RING_TRACK, CHARGE_SWEEP, PERCENT_SHADOW -> 0..1
+        RING_TRACK, CHARGE_SWEEP, PERCENT_SHADOW, MUSIC_COLOR -> 0..1
     }
 
     /**
@@ -630,8 +638,8 @@ private val BatteryRingFields = listOf(
     BatteryLayoutField.RING_STROKE
 )
 
-/** 「颜色自定义」里的可调项：低电量阈值。 */
-private val BatteryColorFields = listOf(BatteryLayoutField.LOW_THRESHOLD)
+/** 「颜色自定义」里的可调项：听歌时跟随封面取色、低电量阈值。 */
+private val BatteryColorFields = listOf(BatteryLayoutField.MUSIC_COLOR, BatteryLayoutField.LOW_THRESHOLD)
 
 /** 「数字电量」折叠里的可调项：数字相对摄像头模组的偏移、字号、字重与投影开关。 */
 private val BatteryPercentFields = listOf(
@@ -671,7 +679,8 @@ private fun BatteryLayoutFieldGroup(
                     onDraftChange(next)
                     onCommit(next)
                 },
-                title = stringResource(field.titleRes)
+                title = stringResource(field.titleRes),
+                summary = field.summaryRes?.let { stringResource(it) }
             )
             return@forEach
         }

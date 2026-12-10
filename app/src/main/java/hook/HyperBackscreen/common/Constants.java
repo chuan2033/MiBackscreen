@@ -48,6 +48,8 @@ public final class Constants {
     public static final String KEY_BATTERY_CHARGE_SWEEP = "battery_charge_sweep";
     /** 百分比数字下方的投影："1" 开（默认，与旧版本固定投影一致）/ "0" 关。 */
     public static final String KEY_BATTERY_PERCENT_SHADOW = "battery_percent_shadow";
+    /** 听歌时电量环改用歌曲封面的颜色（只替换未充电、非低电量时的颜色）："1" 开（默认）/ "0" 关。 */
+    public static final String KEY_BATTERY_MUSIC_COLOR = "battery_music_color";
     public static final String KEY_AUTO_WALLPAPER_INTERVAL_MINUTES =
             "auto_wallpaper_interval_minutes";
     // 定时切换的挑图方式：sequential = 按列表顺序循环，random = 每次随机且不与当前重复。

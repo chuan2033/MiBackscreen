@@ -61,6 +61,8 @@
     <string name="battery_ring_stroke_title">Line thickness</string>
     <string name="battery_ring_track_title">Show track</string>
     <string name="battery_charge_sweep_title">Charging shimmer</string>
+    <string name="battery_music_color_title">Match album art while playing</string>
+    <string name="battery_music_color_summary">While music plays, the ring takes its color from the album art; charging and low battery keep their own colors. Applies after re-entering the rear desktop</string>
     <string name="battery_percent_shadow_title">Number shadow</string>
     <string name="battery_ring_style_contour">Outline</string>
     <string name="battery_ring_style_twin">Dual rings</string>

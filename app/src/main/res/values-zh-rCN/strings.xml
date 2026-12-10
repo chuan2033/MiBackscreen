@@ -61,6 +61,8 @@
     <string name="battery_ring_stroke_title">电量线条粗细</string>
     <string name="battery_ring_track_title">显示底轨</string>
     <string name="battery_charge_sweep_title">充电流光</string>
+    <string name="battery_music_color_title">听歌时跟随封面取色</string>
+    <string name="battery_music_color_summary">播放音乐时电量环改用歌曲封面的颜色，充电和低电量仍用各自的颜色；重新进入背屏桌面后生效</string>
     <string name="battery_percent_shadow_title">数字阴影</string>
     <string name="battery_ring_style_contour">整体轮廓</string>
     <string name="battery_ring_style_twin">上下双环</string>

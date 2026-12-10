@@ -16,8 +16,11 @@ import kotlin.math.max
  * 只在背屏中心主线程使用；[prepare] 里的取色由调用方放到后台线程。
  */
 internal class RearMusicBackdrop {
-    /** 后台线程准备好的一套素材：缩小的封面与四个配色。 */
-    class Assets(val blurred: Bitmap?, val colors: IntArray)
+    /**
+     * 后台线程准备好的一套素材：缩小的封面、四个配色，以及给背屏电量环用的醒目色 [vivid]
+     * （高亮度、饱和度适中，叠在任意壁纸上都看得清）。
+     */
+    class Assets(val blurred: Bitmap?, val colors: IntArray, val vivid: Int)
 
     private val shader = RuntimeShader(FLOW_SHADER)
     private val shaderPaint = Paint().apply { this.shader = this@RearMusicBackdrop.shader }
@@ -109,6 +112,7 @@ internal class RearMusicBackdrop {
         private val DEFAULT_ASSETS = Assets(
             blurred = null,
             colors = intArrayOf(0xFF2B3A55.toInt(), 0xFF4A2F55.toInt(), 0xFF1F4B4B.toInt(), 0xFF3A2A3A.toInt()),
+            vivid = Color.WHITE,
         )
 
         /** 后台线程调用：缩小封面、取色。封面为空返回 null（用默认配色）。 */
@@ -129,8 +133,25 @@ internal class RearMusicBackdrop {
                 palette.getMutedColor(fallback),
                 palette.getDarkMutedColor(fallback),
             ).map(::tame)
-            return Assets(small, picks.toIntArray())
+            val vividSource = palette.vibrantSwatch?.rgb ?: palette.lightVibrantSwatch?.rgb ?: fallback
+            return Assets(small, picks.toIntArray(), vivid(vividSource))
         }
+
+        /**
+         * 电量环用的颜色：亮度拉满、饱和度收进适中区间，细线条在壁纸上也醒目。封面本身接近黑白时不硬造色相，
+         * 给接近白色的浅灰。
+         */
+        private fun vivid(color: Int): Int {
+            val hsv = FloatArray(3)
+            Color.colorToHSV(color, hsv)
+            if (hsv[1] < GRAY_SATURATION) return Color.HSVToColor(floatArrayOf(hsv[0], 0f, 0.94f))
+            hsv[1] = hsv[1].coerceIn(0.4f, 0.8f)
+            hsv[2] = hsv[2].coerceAtLeast(0.95f)
+            return Color.HSVToColor(hsv)
+        }
+
+        /** 饱和度低于它按黑白封面处理。 */
+        private const val GRAY_SATURATION = 0.12f
 
         /** 太亮的颜色压暗、太灰的保持原样：背景上要放白字。 */
         private fun tame(color: Int): Int {
