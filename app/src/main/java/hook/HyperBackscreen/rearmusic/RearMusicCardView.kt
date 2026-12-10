@@ -317,6 +317,7 @@ internal class RearMusicCardView(
         removeCallbacks(revertToLyrics)
         removeCallbacks(aodRefresh)
         removeCallbacks(seekToLine)
+        removeCallbacks(lyricLongPress)
         seekLinePending = false
         cancelScrub()
         cancelLyricGesture()
@@ -1183,6 +1184,7 @@ internal class RearMusicCardView(
                 MotionEvent.ACTION_DOWN -> onTouchDown(event.x, event.y, event.eventTime)
                 MotionEvent.ACTION_MOVE -> onTouchMove(event.x, event.y)
                 MotionEvent.ACTION_UP -> {
+                    removeCallbacks(lyricLongPress)
                     when {
                         scrubbing -> finishScrub()
                         lyricDragging -> finishLyricDrag()
@@ -1196,6 +1198,7 @@ internal class RearMusicCardView(
                     recycleVelocityTracker()
                 }
                 MotionEvent.ACTION_CANCEL -> {
+                    removeCallbacks(lyricLongPress)
                     cancelScrub()
                     cancelLyricGesture()
                     releasePress()
@@ -1213,10 +1216,21 @@ internal class RearMusicCardView(
         downY = y
         downTime = time
         lastTouchY = y
+        lyricTouchClaimed = false
+        removeCallbacks(lyricLongPress)
         if (browsing) {
             // 手指按住时继续浏览；按住正在滑行的歌词会让它停下。
             removeCallbacks(endBrowse)
             if (scroll.flinging) scroll.snapTo(scroll.value)
+        }
+        if (canBrowseLyrics()) {
+            if (browsing) {
+                // 正在浏览：这一下直接用于拖动歌词，不再切换卡片。
+                claimLyricTouch()
+            } else {
+                // 平时上下滑是宿主切换卡片；在歌词上按住一会儿才进入拖动歌词。
+                postDelayed(lyricLongPress, LYRIC_HOLD_MS)
+            }
         }
         if (canScrub(x, y)) {
             startScrub(x)
@@ -1246,9 +1260,13 @@ internal class RearMusicCardView(
             else -> {
                 val dx = abs(x - downX)
                 val dy = abs(y - downY)
-                if (dx > touchSlop || dy > touchSlop) releasePress()
-                // 竖向拖动交给歌词；横向拖动留给宿主左右翻卡片。
-                if (dy > touchSlop && dy > dx && canBrowseLyrics()) startLyricDrag()
+                if (dx > touchSlop || dy > touchSlop) {
+                    releasePress()
+                    // 按住期间手指移开了：不是长按。
+                    removeCallbacks(lyricLongPress)
+                }
+                // 已接管（浏览中按下）：竖向拖动交给歌词。
+                if (lyricTouchClaimed && dy > touchSlop && dy > dx && canBrowseLyrics()) startLyricDrag()
             }
         }
         lastTouchY = y
@@ -1326,8 +1344,10 @@ internal class RearMusicCardView(
         val g = geometry ?: return
         scrubbing = true
         scrubFraction = g.coverScrubFraction(x)
-        // 宿主卡片列表是左右翻页，按在进度条上时不让它把横向拖动拿走。
+        // 宿主卡片列表是左右翻页，按在进度条上时不让它把横向拖动拿走；拖动中手指上下晃动
+        // 也不能被宿主手势管理器认成切换卡片。
         parent?.requestDisallowInterceptTouchEvent(true)
+        RearMusicCardHost.claimTouch()
         removeCallbacks(revertToLyrics)
         performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         updateLoop()
@@ -1379,6 +1399,23 @@ internal class RearMusicCardView(
         if (usableLyrics()?.document == null || blocks.isEmpty()) return false
         // 从歌词区开始拖才算，顶部歌名区不算。
         return downY >= g.lyricTop - g.lyricFontSize * 0.5f
+    }
+
+    /** 这串触摸已经从宿主手势管理器那里接管过来。 */
+    private var lyricTouchClaimed = false
+
+    private fun claimLyricTouch() {
+        lyricTouchClaimed = true
+        RearMusicCardHost.claimTouch()
+    }
+
+    /** 在歌词上按住：接管这串触摸，进入拖动歌词，所有句子去掉模糊作为提示。 */
+    private val lyricLongPress = Runnable {
+        if (!canBrowseLyrics() || scrubbing || lyricDragging) return@Runnable
+        claimLyricTouch()
+        releasePress()
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        startLyricDrag()
     }
 
     private fun startLyricDrag() {
@@ -1511,6 +1548,8 @@ internal class RearMusicCardView(
         private const val SCRUB_GROW_SECONDS = 0.18f
         /** 跳转后最多这么久按跳转位置显示，之后以播放器回传的进度为准。 */
         private const val SEEK_HOLD_MS = 3_000L
+        /** 在歌词上按住这么久进入拖动歌词（比系统长按短，拖动不用等太久）。 */
+        private const val LYRIC_HOLD_MS = 300L
         /** 停止滑动歌词这么久之后回到当前句。 */
         private const val BROWSE_HOLD_MS = 3_000L
         private const val BROWSE_FADE_SECONDS = 0.3f

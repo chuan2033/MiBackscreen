@@ -567,6 +567,9 @@ public final class SubScreenCenterHooks {
                             Boolean handled = SwipePanelHost.dispatchLauncherTouch(
                                     (Activity) host, (MotionEvent) event);
                             if (handled != null) return handled;
+                            Boolean card = hook.HyperBackscreen.rearmusic.RearMusicCardHost.dispatchLauncherTouch(
+                                    (Activity) host, (MotionEvent) event);
+                            if (card != null) return card;
                         }
                     }
                     return chain.proceed();

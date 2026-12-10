@@ -100,6 +100,43 @@ internal object RearMusicCardHost {
         }
     }
 
+    /** 歌词长按后由卡片接管的这串触摸。只在主线程读写，每次按下时清掉。 */
+    private var touchClaimed = false
+
+    /** 卡片要接管当前这串触摸（长按歌词后拖动、浏览歌词时再次拖动）：之后的事件不再经过宿主手势管理器。 */
+    fun claimTouch() {
+        if (hook.HyperBackscreen.BuildConfig.DEBUG && !touchClaimed) log(Log.INFO, "Rear music card claimed touch")
+        touchClaimed = true
+    }
+
+    /**
+     * `SubScreenLauncher.dispatchTouchEvent` 的入口。返回 null 表示交给宿主照常处理。
+     *
+     * 宿主先把事件交给自己的手势管理器，智能助理面板里上下滑是切换卡片，一认出竖滑就给卡片发 CANCEL，
+     * 卡片收不到拖动。卡片接管后，这串触摸剩下的事件按 Activity.dispatchTouchEvent 的默认流程直接分发给
+     * View 树（必须走 Window.superDispatchTouchEvent，decorView 会再回到这个 Hook）。
+     */
+    @JvmStatic
+    fun dispatchLauncherTouch(activity: android.app.Activity, event: android.view.MotionEvent): Boolean? {
+        val action = event.actionMasked
+        if (action == android.view.MotionEvent.ACTION_DOWN) {
+            touchClaimed = false
+            return null
+        }
+        if (!touchClaimed) return null
+        val end = action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL
+        return try {
+            val window = activity.window ?: return null
+            window.superDispatchTouchEvent(event) || activity.onTouchEvent(event)
+        } catch (error: Throwable) {
+            log(Log.DEBUG, "Rear music card touch dispatch failed: $error")
+            touchClaimed = false
+            null
+        } finally {
+            if (end) touchClaimed = false
+        }
+    }
+
     /** 宿主根节点要恢复渲染：已接管的根节点返回 true（拦下）。任意线程。 */
     fun shouldHoldPaused(root: Any): Boolean = synchronized(heldRoots) { root in heldRoots }
 
