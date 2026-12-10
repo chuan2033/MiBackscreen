@@ -32,6 +32,16 @@ internal class RearMusicBackdrop {
 
     val isTransitioning: Boolean get() = previous != null
 
+    /** 进度条用的强调色：封面的鲜艳色提亮，压在深色背景上仍然醒目。 */
+    val accentColor: Int
+        get() {
+            val hsv = FloatArray(3)
+            Color.colorToHSV(current.colors[0], hsv)
+            hsv[1] = hsv[1].coerceIn(0.25f, 0.6f)
+            hsv[2] = 1f
+            return Color.HSVToColor(hsv)
+        }
+
     fun setAssets(assets: Assets?, animate: Boolean) {
         val next = assets ?: DEFAULT_ASSETS
         if (next === current) return

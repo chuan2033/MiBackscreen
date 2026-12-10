@@ -79,6 +79,17 @@ class RearMusicLayoutTest {
         assertEquals(976f - RearMusicGeometry.FALLBACK_CORNER_INSET, g.progressRight(g.progressTop), 0.01f)
     }
 
+    @Test fun aodInfoBlockIsCenteredAndFits() {
+        val g = RearMusicGeometry.of(976f, 596f)!!
+        val top = g.aodCoverTop
+        val bottom = g.aodArtistBaseline + g.aodArtistSize * 0.3f
+        assertTrue(top > 0f)
+        assertTrue(bottom < g.height)
+        // 上下留白大致相等。
+        assertTrue(kotlin.math.abs(top - (g.height - bottom)) < g.aodArtistSize)
+        assertTrue(g.aodTitleBaseline > top + g.aodCoverSize)
+    }
+
     @Test fun geometryScalesWithHeight() {
         val full = RearMusicGeometry.of(976f, 596f)!!
         val half = RearMusicGeometry.of(488f, 298f)!!

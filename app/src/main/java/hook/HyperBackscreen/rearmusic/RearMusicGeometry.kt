@@ -82,9 +82,20 @@ internal class RearMusicGeometry private constructor(
 
     // ---- 息屏 ----
     val aodLyricFontSize: Float = 44f * unit
-    val aodCoverSize: Float = 92f * unit
-    val aodTitleSize: Float = 32f * unit
-    val aodArtistSize: Float = 24f * unit
+    val aodCoverSize: Float = 176f * unit
+    val aodTitleSize: Float = 40f * unit
+    val aodArtistSize: Float = 30f * unit
+    /** 息屏封面与歌名之间的距离。 */
+    val aodCoverGap: Float = 30f * unit
+
+    /** 息屏的封面、歌名、歌手作为一组在卡片里垂直居中：返回封面上沿。 */
+    val aodCoverTop: Float
+        get() {
+            val block = aodCoverSize + aodCoverGap + aodTitleSize * 1.25f + aodArtistSize * 1.35f
+            return (height - block) / 2f
+        }
+    val aodTitleBaseline: Float get() = aodCoverTop + aodCoverSize + aodCoverGap + aodTitleSize
+    val aodArtistBaseline: Float get() = aodTitleBaseline + aodArtistSize * 1.45f
 
     companion object {
         const val DESIGN_HEIGHT = 596f

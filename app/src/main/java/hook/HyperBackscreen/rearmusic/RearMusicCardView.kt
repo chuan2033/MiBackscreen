@@ -208,6 +208,8 @@ internal class RearMusicCardView(
     fun setTrack(next: Track) {
         val previous = track
         track = next
+        // 播放器回传的状态和预期一致：以真实状态为准。
+        if (optimisticPlaying == next.playing) optimisticPlaying = null
         if (previous?.artwork !== next.artwork) {
             RearMusicCardHost.prepareBackdrop(this, next.artwork, animate = previous != null)
         }
@@ -323,7 +325,7 @@ internal class RearMusicCardView(
     private fun updateLoop() {
         val visible = isAttachedToWindow && isShown
         val awake = active && !aod &&
-            (track?.playing == true || !scroll.isSettled || backdrop.isTransitioning || modeAnimating())
+            (track?.playing == true || !scroll.isSettled || backdrop.isTransitioning || modeAnimating() || feedbackAnimating())
         val want = visible && (aodAnimating() || awake)
         if (want == looping) return
         if (want) {
@@ -375,7 +377,9 @@ internal class RearMusicCardView(
         // 封面模式没有逐字动画，背景流动 30 帧足够。
         val now = SystemClock.uptimeMillis()
         val lyricMode = modeProgress > 0f
-        if (transitioning || lyricMode || modeAnimating() || !scroll.isSettled || now - lastDrawUptime >= COVER_FRAME_MS) {
+        if (transitioning || lyricMode || modeAnimating() || !scroll.isSettled || feedbackAnimating() ||
+            now - lastDrawUptime >= COVER_FRAME_MS
+        ) {
             invalidate()
         }
         updateLoop()
@@ -507,23 +511,22 @@ internal class RearMusicCardView(
         )
     }
 
-    /** 息屏：半透明小封面居中，下面歌名歌手居中。 */
+    /** 息屏：半透明封面居中，下面歌名歌手居中，三者作为一组垂直居中。 */
     private fun aodInfo(g: RearMusicGeometry): InfoPlacement {
         val size = g.aodCoverSize
         val centerX = g.contentLeft + g.contentWidth / 2f
-        val top = g.height / 2f - size / 2f - g.aodTitleSize
-        val titleBaseline = top + size + g.aodTitleSize * 1.5f
+        val top = g.aodCoverTop
         return InfoPlacement(
             cover = RectF(centerX - size / 2f, top, centerX + size / 2f, top + size),
-            coverRadius = size * 0.18f,
+            coverRadius = size * 0.16f,
             coverAlpha = AOD_COVER_ALPHA,
             titleSize = g.aodTitleSize,
             titleX = centerX - ellipsizedWidth(track?.title, titlePaint, g.aodTitleSize, g.contentWidth) / 2f,
-            titleBaseline = titleBaseline,
+            titleBaseline = g.aodTitleBaseline,
             titleAlpha = AOD_TEXT_ALPHA,
             artistSize = g.aodArtistSize,
             artistX = centerX - ellipsizedWidth(track?.artist, artistPaint, g.aodArtistSize, g.contentWidth) / 2f,
-            artistBaseline = titleBaseline + g.aodArtistSize * 1.5f,
+            artistBaseline = g.aodArtistBaseline,
             artistAlpha = AOD_TEXT_ALPHA * 0.6f,
             textWidth = g.contentWidth,
         )
@@ -594,30 +597,88 @@ internal class RearMusicCardView(
 
     private fun drawButtons(canvas: Canvas, g: RearMusicGeometry, alpha: Float) {
         if (alpha <= 0f) return
-        fillPaint.shader = null
-        fillPaint.color = Color.WHITE
-        fillPaint.alpha = (alpha * 255).toInt()
         val size = g.buttonSize * PLAY_ICON_RATIO
         val cy = g.buttonCenterY
-        drawSkip(canvas, g.buttonCenterX(0), cy, size, forward = false)
-        if (track?.playing == true) {
+        val press = pressAmount()
+        for (index in 0 until 3) {
+            val cx = g.buttonCenterX(index)
+            val pressed = if (index == pressedButton) press else 0f
+            canvas.save()
+            if (pressed > 0f) {
+                // 按下：底部出现圆形高光，图标略微缩小。
+                fillPaint.shader = null
+                fillPaint.color = Color.WHITE
+                fillPaint.alpha = (alpha * PRESS_HIGHLIGHT_ALPHA * pressed * 255).toInt()
+                canvas.drawCircle(cx, cy, g.buttonSize * 0.46f, fillPaint)
+                val shrink = 1f - PRESS_SHRINK * pressed
+                canvas.scale(shrink, shrink, cx, cy)
+            }
+            fillPaint.shader = null
+            fillPaint.color = Color.WHITE
+            fillPaint.alpha = (alpha * 255).toInt()
+            when (index) {
+                0 -> drawSkip(canvas, cx, cy, size, forward = false)
+                1 -> drawPlayPause(canvas, cx, cy, size, displayPlaying())
+                else -> drawSkip(canvas, cx, cy, size, forward = true)
+            }
+            canvas.restore()
+        }
+    }
+
+    private fun drawPlayPause(canvas: Canvas, cx: Float, cy: Float, size: Float, playing: Boolean) {
+        if (playing) {
             val bar = size * 0.32f
             val gap = size * 0.36f
-            val cx = g.buttonCenterX(1)
             rect.set(cx - gap / 2f - bar, cy - size / 2f, cx - gap / 2f, cy + size / 2f)
             canvas.drawRoundRect(rect, bar / 3f, bar / 3f, fillPaint)
             rect.set(cx + gap / 2f, cy - size / 2f, cx + gap / 2f + bar, cy + size / 2f)
             canvas.drawRoundRect(rect, bar / 3f, bar / 3f, fillPaint)
         } else {
-            val cx = g.buttonCenterX(1) + size * 0.08f
+            val x = cx + size * 0.08f
             iconPath.reset()
-            iconPath.moveTo(cx - size * 0.42f, cy - size / 2f)
-            iconPath.lineTo(cx + size * 0.52f, cy)
-            iconPath.lineTo(cx - size * 0.42f, cy + size / 2f)
+            iconPath.moveTo(x - size * 0.42f, cy - size / 2f)
+            iconPath.lineTo(x + size * 0.52f, cy)
+            iconPath.lineTo(x - size * 0.42f, cy + size / 2f)
             iconPath.close()
             canvas.drawPath(iconPath, fillPaint)
         }
-        drawSkip(canvas, g.buttonCenterX(2), cy, size, forward = true)
+    }
+
+    // ---- 按钮反馈 ----
+
+    /** 正在按下或刚松开的按钮（0 上一首、1 播放暂停、2 下一首），没有为 -1。 */
+    private var pressedButton = -1
+    private var pressHeld = false
+    private var pressReleasedAt = 0L
+    /** 点了播放 / 暂停后先按预期显示图标，播放器回传状态或超时后以真实状态为准。 */
+    private var optimisticPlaying: Boolean? = null
+    private var optimisticUntil = 0L
+
+    /** 按下反馈的强度：按住时 1，松开后在 [PRESS_FADE_MS] 内淡到 0。 */
+    private fun pressAmount(): Float {
+        if (pressedButton < 0) return 0f
+        if (pressHeld) return 1f
+        val amount = 1f - (SystemClock.uptimeMillis() - pressReleasedAt).toFloat() / PRESS_FADE_MS
+        if (amount <= 0f) pressedButton = -1
+        return amount.coerceIn(0f, 1f)
+    }
+
+    private fun feedbackAnimating(): Boolean = pressedButton >= 0
+
+    private fun displayPlaying(): Boolean {
+        val optimistic = optimisticPlaying
+        if (optimistic != null && SystemClock.uptimeMillis() < optimisticUntil) return optimistic
+        return track?.playing == true
+    }
+
+    /** 封面模式下 ([x], [y]) 落在哪个按钮上；不在按钮上或不是封面模式返回 -1。 */
+    private fun buttonAt(x: Float, y: Float): Int {
+        val g = geometry ?: return -1
+        if (aod || aodProgress > 0f) return -1
+        if (currentMode() != Mode.COVER || modeProgress >= 0.5f) return -1
+        val half = g.buttonSize / 2f
+        if (abs(y - g.buttonCenterY) > half) return -1
+        return (0 until 3).firstOrNull { abs(x - g.buttonCenterX(it)) <= half } ?: -1
     }
 
     /** 上一首 / 下一首：两个相连的三角形加一道竖条。 */
@@ -645,14 +706,42 @@ internal class RearMusicCardView(
         val fraction = (position().toFloat() / current.duration).coerceIn(0f, 1f)
         val radius = g.progressHeight / 2f
         fillPaint.shader = null
+        fillPaint.clearShadowLayer()
         fillPaint.color = Color.WHITE
         fillPaint.alpha = (alpha * 56).toInt()
+        val left = g.contentLeft
         val right = g.progressRight(top)
-        rect.set(g.contentLeft, top, right, top + g.progressHeight)
+        rect.set(left, top, right, top + g.progressHeight)
         canvas.drawRoundRect(rect, radius, radius, fillPaint)
-        fillPaint.alpha = (alpha * 220).toInt()
-        rect.right = g.contentLeft + (right - g.contentLeft) * fraction
-        if (rect.width() > 0f) canvas.drawRoundRect(rect, radius, radius, fillPaint)
+        val end = left + (right - left) * fraction
+        if (end - left < g.progressHeight) return
+        rect.right = end
+        // 已播放部分：封面强调色渐变到白色。
+        val accent = backdrop.accentColor
+        fillPaint.color = Color.WHITE
+        fillPaint.alpha = (alpha * 235).toInt()
+        fillPaint.shader = LinearGradient(left, 0f, end, 0f, accent, Color.WHITE, Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(rect, radius, radius, fillPaint)
+        // 流光：一道高光从左往右扫过已播放部分，播放时才移动。
+        val band = SHIMMER_BAND * g.unit
+        val span = end - left + band * 2f
+        val head = left - band + (flowTime / SHIMMER_PERIOD_SECONDS % 1f) * span
+        fillPaint.shader = LinearGradient(
+            head - band, 0f, head + band, 0f,
+            intArrayOf(Color.TRANSPARENT, Color.argb(200, 255, 255, 255), Color.TRANSPARENT),
+            null, Shader.TileMode.CLAMP,
+        )
+        canvas.save()
+        canvas.clipRect(rect)
+        canvas.drawRoundRect(rect, radius, radius, fillPaint)
+        canvas.restore()
+        // 末端发光点。
+        fillPaint.shader = null
+        fillPaint.color = Color.WHITE
+        fillPaint.alpha = (alpha * 255).toInt()
+        fillPaint.setShadowLayer(g.progressHeight * 2.2f, 0f, 0f, Color.argb((alpha * 190).toInt(), Color.red(accent), Color.green(accent), Color.blue(accent)))
+        canvas.drawCircle(end - radius, top + radius, g.progressHeight * 0.9f, fillPaint)
+        fillPaint.clearShadowLayer()
     }
 
     private fun drawArtwork(canvas: Canvas, bounds: RectF, radius: Float, alpha: Float) {
@@ -1023,11 +1112,25 @@ internal class RearMusicCardView(
                     downX = event.x
                     downY = event.y
                     downTime = event.eventTime
+                    // 按下即给反馈，不等抬起。
+                    val button = buttonAt(event.x, event.y)
+                    if (button >= 0) {
+                        pressedButton = button
+                        pressHeld = true
+                        updateLoop()
+                        invalidate()
+                    }
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val moved = abs(event.x - downX) > touchSlop || abs(event.y - downY) > touchSlop
+                    if (moved) releasePress()
                 }
                 MotionEvent.ACTION_UP -> {
+                    releasePress()
                     val moved = abs(event.x - downX) > touchSlop || abs(event.y - downY) > touchSlop
                     if (!moved && event.eventTime - downTime < TAP_TIMEOUT_MS) onTap(event.x, event.y)
                 }
+                MotionEvent.ACTION_CANCEL -> releasePress()
             }
         } catch (error: Throwable) {
             fail(error)
@@ -1048,16 +1151,10 @@ internal class RearMusicCardView(
             return
         }
         val coverMode = currentMode() == Mode.COVER && modeProgress < 0.5f
-        if (coverMode) {
-            val half = g.buttonSize / 2f
-            if (abs(y - g.buttonCenterY) <= half) {
-                for (index in 0 until 3) {
-                    if (abs(x - g.buttonCenterX(index)) <= half) {
-                        pressButton(index)
-                        return
-                    }
-                }
-            }
+        val button = buttonAt(x, y)
+        if (button >= 0) {
+            pressButton(button)
+            return
         }
         val cover = if (coverMode) coverInfo(g).cover else headerInfo(g).cover
         val slop = COVER_TOUCH_SLOP * g.unit
@@ -1082,12 +1179,27 @@ internal class RearMusicCardView(
         invalidate()
     }
 
+    private fun releasePress() {
+        if (!pressHeld) return
+        pressHeld = false
+        pressReleasedAt = SystemClock.uptimeMillis()
+        updateLoop()
+        invalidate()
+    }
+
     private fun pressButton(index: Int) {
-        val playing = track?.playing == true
+        val playing = displayPlaying()
         val name = when (index) {
             0 -> BUTTON_PREV
             1 -> if (playing) BUTTON_PAUSE else BUTTON_PLAY
             else -> BUTTON_NEXT
+        }
+        if (index == 1) {
+            // 图标立即切换，不等播放器回传状态。
+            optimisticPlaying = !playing
+            optimisticUntil = SystemClock.uptimeMillis() + OPTIMISTIC_PLAY_MS
+            postInvalidateDelayed(OPTIMISTIC_PLAY_MS)
+            invalidate()
         }
         performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
         onControl(name)
@@ -1112,6 +1224,14 @@ internal class RearMusicCardView(
         /** 播放图标的高度占按钮触控区的比例；上一首 / 下一首的高度约为它的四分之三。 */
         private const val PLAY_ICON_RATIO = 0.5f
         private const val TIME_LABEL_ALPHA = 0.6f
+        /** 流光高光的半宽（设计稿像素）与扫过一次的时间。 */
+        private const val SHIMMER_BAND = 70f
+        private const val SHIMMER_PERIOD_SECONDS = 2.6f
+        /** 按钮按下反馈淡出的时间，以及点了播放 / 暂停后等待播放器回传状态的最长时间。 */
+        private const val PRESS_FADE_MS = 240L
+        private const val PRESS_HIGHLIGHT_ALPHA = 0.16f
+        private const val PRESS_SHRINK = 0.1f
+        private const val OPTIMISTIC_PLAY_MS = 2_000L
         private const val AOD_MAX_REFRESH_MS = 30_000L
 
         /** 宿主音乐卡片模板的进出息屏曲线：Folme `-2, 1, 0.72` 与 `-2, 1, 0.5`（临界阻尼，响应时间秒）。 */
