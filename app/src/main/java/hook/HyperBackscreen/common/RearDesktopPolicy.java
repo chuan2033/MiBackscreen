@@ -13,7 +13,7 @@ public final class RearDesktopPolicy {
     /** 不调整背屏密度。 */
     public static final int DENSITY_UNCHANGED = 0;
     /** 可选档位，按应用可用宽度从窄到宽排列；0 表示不调整。 */
-    public static final int[] DENSITY_OPTIONS = {DENSITY_UNCHANGED, 320, 280, 240};
+    public static final int[] DENSITY_OPTIONS = {DENSITY_UNCHANGED, 320, 280, 240, 220, 200};
     public static final int DEFAULT_DENSITY = 280;
     /** 会话现场里「会话开始前没有强制密度」的取值。 */
     public static final int NO_FORCED_DENSITY = -1;
@@ -149,6 +149,15 @@ public final class RearDesktopPolicy {
     /** 会话开始时是否改密度：档位 0 保留原密度。 */
     public static boolean shouldApplyDensity(int density) {
         return density != DENSITY_UNCHANGED && isAcceptedDensity(density);
+    }
+
+    /**
+     * 背屏显示参数（密度与方向）此刻是否需要保持调整后的状态。背屏桌面会话进行中总是需要；
+     * 「投到背屏」的应用还在背屏上时，只在打开了「投到背屏也调整密度」且档位不是 0 时需要。
+     */
+    public static boolean displayHeld(boolean sessionActive, boolean castActive,
+                                      boolean castDensityEnabled, int density) {
+        return sessionActive || (castActive && castDensityEnabled && shouldApplyDensity(density));
     }
 
     /** 一次恢复要做的事。 */

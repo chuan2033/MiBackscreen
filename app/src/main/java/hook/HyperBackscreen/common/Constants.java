@@ -261,6 +261,10 @@ public final class Constants {
     public static final int REAR_CAST_RESULT_BUSY = 17;
     /** 背屏桌面会话期间的背屏密度：0 = 不调整，其余为 dpi，见 RearDesktopPolicy。经 PrefsBridge 同步到远程偏好。 */
     public static final String KEY_REAR_DESKTOP_DENSITY = "rear_desktop_density";
+    /** 「投到背屏」的应用是否也按 {@link #KEY_REAR_DESKTOP_DENSITY} 调整背屏密度，拉回主屏或离开背屏后恢复。 */
+    public static final String KEY_REAR_CAST_DENSITY = "rear_cast_density";
+    /** 背屏上的应用窗口一律不进入左侧摄像头区域（system_server 布局时改写 cutout 模式）。 */
+    public static final String KEY_REAR_AVOID_CAMERA = "rear_avoid_camera";
     /**
      * system_server 记录的会话现场（Settings.Global）：会话开始前背屏的强制密度与方向设置。
      * 会话正常结束时清掉；开机时仍在说明上次没恢复（重启 / 崩溃），按它恢复。
@@ -282,6 +286,16 @@ public final class Constants {
             "notifyTaskDisplayChanged",
             "notifyTaskMovedToFront",
     };
+    // 窗口布局（AOSP）：DisplayPolicy.layoutWindowLw(WindowState, WindowState, DisplayFrames) 用 WindowState.mAttrs
+    // 调 WindowLayout.computeFrames 算窗口位置；MIUI 在其中按 WindowLayoutStubImpl.getLayoutInDisplayCutoutMode
+    // 取 cutout 模式，LayoutParams.miuiAlwaysDisplayInCutout 为 true 时一律按 ALWAYS 处理。
+    public static final String SYSTEM_DISPLAY_POLICY_CLASS = "com.android.server.wm.DisplayPolicy";
+    public static final String SYSTEM_WINDOW_STATE_CLASS = "com.android.server.wm.WindowState";
+    public static final String SYSTEM_DISPLAY_FRAMES_CLASS = "com.android.server.wm.DisplayFrames";
+    public static final String SYSTEM_LAYOUT_WINDOW_METHOD = "layoutWindowLw";
+    public static final String SYSTEM_DISPLAY_POLICY_DISPLAY_ID_METHOD = "getDisplayId";
+    public static final String SYSTEM_WINDOW_STATE_ATTRS_FIELD = "mAttrs";
+    public static final String SYSTEM_MIUI_ALWAYS_DISPLAY_IN_CUTOUT_FIELD = "miuiAlwaysDisplayInCutout";
 
     // Theme store hook targets
     // 注意：以下 R8 混淆名（o5、cmzf、qp5l 等）与目标应用版本绑定，主题商店一更新即可能失效。

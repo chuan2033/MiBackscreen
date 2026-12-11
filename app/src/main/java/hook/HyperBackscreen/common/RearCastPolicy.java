@@ -367,6 +367,39 @@ public final class RearCastPolicy {
         return isRearHome(topVisible) ? Presence.HOME_ON_TOP : Presence.HIDDEN;
     }
 
+    /** 投放核对后要做的事。 */
+    public enum CastStep {
+        /** 投放照旧。 */
+        KEEP,
+        /** 背屏熄屏，背屏首页盖了上来：暂停投放，背屏显示参数先恢复。 */
+        SUSPEND,
+        /** 暂停中的投放回到背屏：重新调整显示参数，把任务移回最前。 */
+        RESUME,
+        /** 投放结束。 */
+        END
+    }
+
+    /**
+     * 按投放任务的位置决定下一步。背屏按超时息屏时系统会把背屏首页移到最前，这时只暂停投放，
+     * 背屏亮起后恢复；背屏亮着时首页盖上来是用户自己回了首页，结束投放。回到主屏或任务结束也结束。
+     */
+    @NonNull
+    public static CastStep castStep(@NonNull Presence presence, boolean rearDisplayOn, boolean suspended) {
+        switch (presence) {
+            case VISIBLE:
+                return suspended ? CastStep.RESUME : CastStep.KEEP;
+            case HIDDEN:
+                return CastStep.KEEP;
+            case HOME_ON_TOP:
+                if (!rearDisplayOn) return suspended ? CastStep.KEEP : CastStep.SUSPEND;
+                return suspended ? CastStep.RESUME : CastStep.END;
+            case ON_MAIN:
+            case GONE:
+            default:
+                return CastStep.END;
+        }
+    }
+
     @Nullable
     private static TaskEntry firstVisible(@Nullable List<TaskEntry> topFirst) {
         if (topFirst == null) return null;

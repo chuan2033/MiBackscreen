@@ -102,6 +102,23 @@ final class SystemApi {
         }
     }
 
+    /**
+     * 把已有任务移到它所在屏的最前面（{@code startActivityFromRecents}，与从最近任务切回同一条路），
+     * 返回系统的启动结果码；接口缺失时抛出原因。
+     */
+    static int bringTaskToFront(int taskId, int displayId) throws Throwable {
+        if (sTaskService == null) throw new TaskApiException("task api not resolved", null);
+        Method start = findPublicMethod(sTaskService.getClass(), "startActivityFromRecents", int.class, Bundle.class);
+        if (start == null) throw new TaskApiException("startActivityFromRecents missing", null);
+        Bundle options = android.app.ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle();
+        try {
+            Object result = start.invoke(sTaskService, taskId, options);
+            return result instanceof Integer ? (Integer) result : Integer.MIN_VALUE;
+        } catch (InvocationTargetException error) {
+            throw error.getCause() != null ? error.getCause() : error;
+        }
+    }
+
     /** 结束任务；接口缺失或系统拒绝时返回 false。 */
     static boolean removeTask(int taskId) {
         if (sRemoveTask == null || sTaskService == null) return false;

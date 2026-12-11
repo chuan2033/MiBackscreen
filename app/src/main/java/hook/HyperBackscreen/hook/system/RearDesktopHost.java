@@ -15,6 +15,7 @@ import android.content.pm.ResolveInfo;
 import android.hardware.display.DisplayManager;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
@@ -53,6 +54,8 @@ import hook.HyperBackscreen.hook.ModuleMain;
  *
  * <p>显示参数：调整背屏密度与方向前先把原值写进 {@link Constants#SETTING_REAR_DESKTOP_RESTORE}，
  * 会话结束、启动失败或开机发现残留记录时恢复；恢复失败保留记录，后续会话在恢复完成后才再调整。
+ * 「投到背屏」的任务（{@link RearCastHost} 通知）在打开「投到背屏也调整密度」时同样持有这次调整，
+ * 会话与投放共用一份记录，两者都不需要时才恢复（{@link RearDesktopPolicy#displayHeld}）。
  *
  * <p>任务变化：{@code TaskChangeNotificationController} 的通知 Hook 调 {@link #onTaskChanged}，
  * 只安排一次锁外的快照核对；用户切换、背屏移除与屏幕状态变化由这里注册的监听处理。
@@ -70,6 +73,8 @@ final class RearDesktopHost {
     private static final long UNCONFIRMED_POLL_MS = 500L;
     /** 任务通知 Hook 全部缺失时，显示中的复查间隔。 */
     private static final long FALLBACK_POLL_MS = 1_500L;
+    /** 背屏唤醒请求后等这么久再核对暂停中的投放，等显示组切到 Awake。 */
+    private static final long REAR_WAKE_CHECK_DELAY_MS = 400L;
     /**
      * 已调研的 ROM（18 Pro Max OS4.0.31.0）在锁屏时只按 SECONDARY_DISPLAY_WHITE_PACKAGE 放行背屏启动，
      * 背屏中心的人脸认证只服务于它自己的界面流程，没有针对单次应用启动的授权接口。
@@ -103,10 +108,18 @@ final class RearDesktopHost {
     private static volatile int diagnosticSessionId;
     private static volatile long diagnosticUntil;
     private static volatile int romDeniedSessionId;
+    /** 有「投到背屏」的任务还在背屏上。 */
+    private static volatile boolean castActive;
 
     /** 以下只在投放 HandlerThread 上访问。 */
     private static final Set<Integer> preexistingTasks = new HashSet<>();
     private static int mainTopBeforeLaunch = RearCastPolicy.UNKNOWN;
+    private static int castTaskId = RearCastPolicy.UNKNOWN;
+    private static int castUserId = RearCastPolicy.UNKNOWN;
+    /** 背屏息屏时首页盖住了投放的任务：暂停投放，背屏亮起后恢复（{@link RearCastPolicy#castStep}）。 */
+    private static boolean castSuspended;
+    /** 本进程已按记录调整过背屏显示参数；会话与投放共用这一次调整。 */
+    private static boolean displayPrepared;
 
     private RearDesktopHost() {
     }
@@ -142,13 +155,16 @@ final class RearDesktopHost {
                     @Override
                     public void onDisplayRemoved(int displayId) {
                         if (displayId == Constants.SYSTEM_SECONDARY_DISPLAY_ID) {
+                            endCast("display removed");
                             apply(SESSION.onSystemEnd(EndReason.DISPLAY_REMOVED));
                         }
                     }
 
                     @Override
                     public void onDisplayChanged(int displayId) {
-                        if (displayId == Constants.SYSTEM_SECONDARY_DISPLAY_ID && sessionActive) scheduleCheck(0L);
+                        if (displayId == Constants.SYSTEM_SECONDARY_DISPLAY_ID && (sessionActive || castActive)) {
+                            scheduleCheck(0L);
+                        }
                     }
                 }, thread);
             }
@@ -165,8 +181,9 @@ final class RearDesktopHost {
                 @Override
                 public void onReceive(Context receiverContext, Intent intent) {
                     if (ACTION_USER_SWITCHED.equals(intent.getAction())) {
+                        endCast("user switched");
                         apply(SESSION.onSystemEnd(EndReason.USER_SWITCHED));
-                    } else if (sessionActive) {
+                    } else if (sessionActive || castActive) {
                         // 锁屏状态变化：按 ROM 的可见性判定重新核对。
                         scheduleCheck(CHECK_DEBOUNCE_MS);
                     }
@@ -197,9 +214,9 @@ final class RearDesktopHost {
         return true;
     }
 
-    /** 任务变化通知；会话存在时安排一次锁外核对。 */
+    /** 任务变化通知；会话或投放存在时安排一次锁外核对。 */
     static void onTaskChanged() {
-        if (!sessionActive) return;
+        if (!sessionActive && !castActive) return;
         scheduleCheck(CHECK_DEBOUNCE_MS);
     }
 
@@ -224,6 +241,107 @@ final class RearDesktopHost {
         if (thread == null) return;
         thread.removeCallbacks(CHECK);
         thread.postDelayed(CHECK, delayMs);
+    }
+
+    // ---- 投到背屏 ----
+
+    /** {@link RearCastHost} 要把主屏任务移到背屏（投放线程，移动之前调用）。 */
+    static void onCastToRear(int rootTaskId) {
+        if (module == null || context == null) return;
+        castTaskId = rootTaskId;
+        castUserId = SystemApi.currentUserId();
+        castSuspended = false;
+        castActive = true;
+        log(Log.INFO, "cast task " + rootTaskId + " on rear user=" + castUserId, null);
+        syncDisplayHold("cast to rear");
+        scheduleCheck(TRANSITION_POLL_MS);
+    }
+
+    /**
+     * {@link RearCastHost} 要把背屏任务拉回主屏（移动之前调用），或投放没有成功（投放线程）。
+     * 返回是否结束了对该任务的投放。
+     */
+    static boolean onCastLeftRear(int rootTaskId) {
+        if (!castActive || castTaskId != rootTaskId) return false;
+        endCast("cast to main");
+        return true;
+    }
+
+    /** 投放的任务离开背屏：不再持有背屏显示参数。 */
+    private static void endCast(@NonNull String reason) {
+        if (!castActive) return;
+        castActive = false;
+        castSuspended = false;
+        log(Log.INFO, "cast task " + castTaskId + " left rear (" + reason + ")", null);
+        castTaskId = RearCastPolicy.UNKNOWN;
+        syncDisplayHold(reason);
+    }
+
+    /** 投放进行中且没有暂停：这时才按档位保持背屏显示参数。 */
+    private static boolean castHolding() {
+        return castActive && !castSuspended;
+    }
+
+    /** 会话进行中且没有暂停：这时才保持背屏显示参数。 */
+    private static boolean sessionHolding() {
+        return sessionActive && SESSION.state() != RearDesktopSession.State.SUSPENDED;
+    }
+
+    /**
+     * 核对投放的任务：回到主屏、被结束、背屏亮着时被首页盖住结束投放；背屏熄屏时被首页盖住暂停投放，
+     * 背屏亮起且手机已解锁后恢复。被锁屏遮住时保留。
+     */
+    private static void checkCast() {
+        if (!castActive) return;
+        RearCastPolicy.Presence presence;
+        try {
+            presence = RearCastPolicy.presenceOf(
+                    SystemApi.readRootTasks(Constants.SYSTEM_SECONDARY_DISPLAY_ID),
+                    SystemApi.readRootTasks(Constants.SYSTEM_MAIN_DISPLAY_ID),
+                    castTaskId);
+        } catch (Throwable error) {
+            log(Log.DEBUG, "cast snapshot failed: " + error, null);
+            return;
+        }
+        boolean rearAwake = rearInteractive();
+        switch (RearCastPolicy.castStep(presence, rearAwake, castSuspended)) {
+            case SUSPEND:
+                castSuspended = true;
+                log(Log.INFO, "cast task " + castTaskId + " suspended, rear home on top while dozing", null);
+                syncDisplayHold("cast suspended");
+                break;
+            case RESUME:
+                // 手机锁着时不把应用放回背屏（与投放时的锁屏限制一致），解锁广播会再触发一次核对。
+                if (keyguardLocked()) break;
+                resumeCast(presence);
+                break;
+            case END:
+                endCast("cast " + presence.name().toLowerCase(java.util.Locale.ROOT));
+                return;
+            case KEEP:
+            default:
+                break;
+        }
+        if (castActive && !taskEventsAvailable) scheduleCheck(FALLBACK_POLL_MS);
+    }
+
+    /** 恢复暂停的投放：先按档位调整背屏显示参数，再把任务移回背屏最前。 */
+    private static void resumeCast(@NonNull RearCastPolicy.Presence presence) {
+        castSuspended = false;
+        syncDisplayHold("cast resumed");
+        if (presence == RearCastPolicy.Presence.VISIBLE) {
+            log(Log.INFO, "cast task " + castTaskId + " resumed, already on top", null);
+            return;
+        }
+        try {
+            int result = SystemApi.bringTaskToFront(castTaskId, Constants.SYSTEM_SECONDARY_DISPLAY_ID);
+            log(Log.INFO, "cast task " + castTaskId + " resumed, bring to front result=" + result, null);
+        } catch (Throwable error) {
+            log(Log.WARN, "cast task " + castTaskId + " resume failed", error);
+            endCast("resume failed");
+            return;
+        }
+        scheduleCheck(TRANSITION_POLL_MS);
     }
 
     // ---- 请求 ----
@@ -471,17 +589,35 @@ final class RearDesktopHost {
     }
 
     private static boolean moveSessionTaskToMain(int taskId) {
+        boolean released = false;
         try {
             if (!RearCastPolicy.containsTask(SystemApi.readRootTasks(Constants.SYSTEM_SECONDARY_DISPLAY_ID), taskId)) {
                 log(Log.WARN, "task " + taskId + " not on rear before move", null);
                 return false;
             }
+            // 先恢复背屏密度再移任务，原因同 RearCastHost 的拉回主屏；会话随后按任务回到主屏结束。
+            released = releaseDisplayBeforeLeaving("session to main");
             SystemApi.moveRootTask(taskId, Constants.SYSTEM_MAIN_DISPLAY_ID);
             return true;
         } catch (Throwable error) {
             log(Log.WARN, "move task " + taskId + " to main failed", error);
+            if (released) prepareDisplay(SESSION.userId());
             return false;
         }
+    }
+
+    /**
+     * 会话任务要离开背屏：投放不需要保持时提前按记录恢复背屏显示参数。返回是否恢复了。
+     */
+    private static boolean releaseDisplayBeforeLeaving(@NonNull String reason) {
+        ModuleMain owner = module;
+        if (owner == null || !displayPrepared) return false;
+        if (RearDesktopPolicy.displayHeld(false, castHolding(),
+                PrefsBridge.shouldApplyRearCastDensity(owner), PrefsBridge.readRearDesktopDensity(owner))) {
+            return false;
+        }
+        restoreDisplay(reason);
+        return true;
     }
 
     /** 在背屏显示背屏中心首页（SubScreenLauncher 是 singleTask 的 SECONDARY_HOME）。 */
@@ -528,11 +664,14 @@ final class RearDesktopHost {
         }
     }
 
+    /** 模块 App 改了密度档位或「投到背屏也调整密度」：有会话或投放时现读偏好重新调整。 */
     @NonNull
     private static RearCastHost.Reply refreshDensity(@NonNull RearCastHost.Sender sender) {
         RearDesktopSession.State state = SESSION.state();
-        boolean active = state == RearDesktopSession.State.LAUNCHING || state == RearDesktopSession.State.SHOWING;
-        if (!active || SESSION.userId() != sender.userId) {
+        boolean sessionShowing = (state == RearDesktopSession.State.LAUNCHING
+                || state == RearDesktopSession.State.SHOWING) && SESSION.userId() == sender.userId;
+        boolean castShowing = castActive && castUserId == sender.userId;
+        if (!sessionShowing && !castShowing) {
             return RearCastHost.Reply.of(Constants.REAR_CAST_RESULT_NO_SESSION);
         }
         applyDensityRefresh();
@@ -542,6 +681,7 @@ final class RearDesktopHost {
     // ---- 任务核对 ----
 
     private static void checkTasks() {
+        checkCast();
         RearDesktopSession.State state = SESSION.state();
         if (state == RearDesktopSession.State.IDLE || state == RearDesktopSession.State.AWAITING_AUTH) return;
         long now = SystemClock.elapsedRealtime();
@@ -576,17 +716,19 @@ final class RearDesktopHost {
             log(Log.DEBUG, "session snapshot failed: " + error, null);
             presence = RearCastPolicy.Presence.HIDDEN;
         }
-        boolean displayOn = rearDisplayOn();
-        apply(SESSION.onSnapshot(presence, displayOn, now));
+        boolean rearAwake = rearInteractive();
+        apply(SESSION.onSnapshot(presence, rearAwake, keyguardLocked(), now));
         RearDesktopSession.State after = SESSION.state();
         if (after == RearDesktopSession.State.ENDING) {
             scheduleCheck(TRANSITION_POLL_MS);
         } else if (after == RearDesktopSession.State.SHOWING) {
-            if (!SESSION.controlsAllowed() && displayOn) {
+            if (!SESSION.controlsAllowed() && rearAwake) {
                 scheduleCheck(UNCONFIRMED_POLL_MS);
             } else if (!taskEventsAvailable) {
                 scheduleCheck(FALLBACK_POLL_MS);
             }
+        } else if (after == RearDesktopSession.State.SUSPENDED && !taskEventsAvailable) {
+            scheduleCheck(FALLBACK_POLL_MS);
         }
     }
 
@@ -598,6 +740,32 @@ final class RearDesktopHost {
         } catch (Throwable error) {
             return true;
         }
+    }
+
+    /**
+     * 背屏是否处于交互状态（显示组为 Awake）。背屏开着全屏 AOD 时显示屏状态仍是 ON，
+     * 要看显示组的唤醒状态（PowerManager#isInteractive(int)，按显示 id 查）；该接口缺失时退回显示屏状态。
+     */
+    private static boolean rearInteractive() {
+        try {
+            PowerManager power = context == null ? null : context.getSystemService(PowerManager.class);
+            if (power != null) {
+                Method interactive = PowerManager.class.getMethod("isInteractive", int.class);
+                return Boolean.TRUE.equals(interactive.invoke(power, Constants.SYSTEM_SECONDARY_DISPLAY_ID));
+            }
+        } catch (Throwable error) {
+            log(Log.DEBUG, "rear interactive state unavailable: " + error, null);
+        }
+        return rearDisplayOn();
+    }
+
+    /**
+     * 持锁回调：有人请求点亮背屏（PowerManagerServiceImpl#isScreenSkippedWakeup）。暂停中的投放与会话要在背屏亮起后恢复，
+     * 全屏 AOD 唤醒时显示屏状态不变、收不到显示变化回调，这里稍后安排一次核对。
+     */
+    static void onRearWakeRequested() {
+        if (!castActive && !sessionActive) return;
+        scheduleCheck(REAR_WAKE_CHECK_DELAY_MS);
     }
 
     private static void postAt(@NonNull Runnable task, long elapsedDeadline) {
@@ -617,6 +785,16 @@ final class RearDesktopHost {
                         Constants.REAR_CAST_RESULT_DONE);
                 if (!taskEventsAvailable) scheduleCheck(FALLBACK_POLL_MS);
                 break;
+            case SUSPEND:
+                log(Log.INFO, "session suspended session=" + decision.sessionId
+                        + ", rear home on top while dozing", null);
+                notifyStatus(decision.sessionId, RearDesktopSession.State.SUSPENDED, null,
+                        Constants.REAR_CAST_RESULT_DONE);
+                syncDisplayHold("session suspended");
+                break;
+            case RESUME:
+                resumeSession(decision.sessionId);
+                break;
             case END:
                 diagnosticPackage = null;
                 sessionPackage = null;
@@ -628,7 +806,7 @@ final class RearDesktopHost {
                 if (reason == EndReason.LAUNCH_DENIED || reason == EndReason.LAUNCH_REDIRECTED) {
                     log(Log.INFO, "launch denied session=" + decision.sessionId + " reason=" + reason.wire, null);
                 }
-                restoreDisplay(reason == null ? "end" : reason.wire);
+                syncDisplayHold(reason == null ? "end" : reason.wire);
                 log(Log.INFO, "session ended session=" + decision.sessionId
                         + " reason=" + (reason == null ? "" : reason.wire) + " shown=" + decision.wasShown, null);
                 handleLeftover(decision);
@@ -637,6 +815,28 @@ final class RearDesktopHost {
             default:
                 break;
         }
+    }
+
+    /**
+     * 暂停中的会话恢复：先按档位调整背屏显示参数，任务还被首页盖着时移回背屏最前，再显示控制条。
+     * 移回失败时下一次核对按「背屏亮着时首页在上」结束会话。
+     */
+    private static void resumeSession(int sessionId) {
+        syncDisplayHold("session resumed");
+        int taskId = SESSION.taskId();
+        if (!SESSION.controlsAllowed()) {
+            try {
+                int result = SystemApi.bringTaskToFront(taskId, Constants.SYSTEM_SECONDARY_DISPLAY_ID);
+                log(Log.INFO, "session resumed session=" + sessionId + " task=" + taskId
+                        + " bring to front result=" + result, null);
+            } catch (Throwable error) {
+                log(Log.WARN, "session resume failed session=" + sessionId + " task=" + taskId, error);
+            }
+            scheduleCheck(TRANSITION_POLL_MS);
+        } else {
+            log(Log.INFO, "session resumed session=" + sessionId + ", task already on top", null);
+        }
+        notifyStatus(sessionId, RearDesktopSession.State.SHOWING, null, Constants.REAR_CAST_RESULT_DONE);
     }
 
     /**
@@ -697,6 +897,10 @@ final class RearDesktopHost {
     private static void prepareDisplay(int userId) {
         Context system = context;
         if (system == null || module == null) return;
+        if (displayPrepared) {
+            log(Log.INFO, "display already prepared, user=" + userId, null);
+            return;
+        }
         ContentResolver resolver = system.getContentResolver();
         if (Settings.Global.getString(resolver, Constants.SETTING_REAR_DESKTOP_RESTORE) != null) {
             restoreDisplay("pending");
@@ -720,6 +924,7 @@ final class RearDesktopHost {
             RearDesktopPolicy.RestoreState state = new RearDesktopPolicy.RestoreState(userId,
                     RearDesktopPolicy.forcedDensityOf(base, initial), ignore, applyDensity);
             Settings.Global.putString(resolver, Constants.SETTING_REAR_DESKTOP_RESTORE, state.encode());
+            displayPrepared = true;
             if (applyDensity) setForcedDensity(windowManager, density, userId);
             invoke(windowManager, "setIgnoreOrientationRequest", new Class[]{int.class, boolean.class}, display, true);
             log(Log.INFO, "display prepared density=" + density + " saved=" + state.encode(), null);
@@ -729,17 +934,26 @@ final class RearDesktopHost {
         }
     }
 
-    /** 会话中改了档位：现读远程偏好并调整；改回 0 时恢复会话开始前的密度。 */
+    /**
+     * 会话或投放进行中改了档位或投放开关：现读远程偏好并调整；会话改回 0 时恢复会话开始前的密度，
+     * 只有投放且不再需要调整时整体恢复。
+     */
     private static void applyDensityRefresh() {
         Context system = context;
         if (system == null || module == null) return;
         ContentResolver resolver = system.getContentResolver();
         int density = PrefsBridge.readRearDesktopDensity(module);
+        if (!RearDesktopPolicy.displayHeld(sessionHolding(), castHolding(),
+                PrefsBridge.shouldApplyRearCastDensity(module), density)) {
+            restoreDisplay("density refresh");
+            log(Log.INFO, "density refreshed density=" + density + ", display released", null);
+            return;
+        }
         RearDesktopPolicy.RestoreState state = RearDesktopPolicy.RestoreState.decode(
                 Settings.Global.getString(resolver, Constants.SETTING_REAR_DESKTOP_RESTORE));
         try {
             if (state == null) {
-                if (RearDesktopPolicy.shouldApplyDensity(density)) prepareDisplay(SESSION.userId());
+                if (RearDesktopPolicy.shouldApplyDensity(density)) prepareDisplay(holderUserId());
             } else if (RearDesktopPolicy.shouldApplyDensity(density)) {
                 setForcedDensity(windowManager(), density, state.userId);
                 Settings.Global.putString(resolver, Constants.SETTING_REAR_DESKTOP_RESTORE,
@@ -755,10 +969,32 @@ final class RearDesktopHost {
         }
     }
 
+    /**
+     * 按会话与投放的当前状态处理背屏显示参数：需要保持时补上调整（已调整过就不动），
+     * 都不需要时按记录恢复。
+     */
+    private static void syncDisplayHold(@NonNull String reason) {
+        ModuleMain owner = module;
+        if (owner == null) return;
+        boolean held = RearDesktopPolicy.displayHeld(sessionHolding(), castHolding(),
+                PrefsBridge.shouldApplyRearCastDensity(owner), PrefsBridge.readRearDesktopDensity(owner));
+        if (held) {
+            if (!displayPrepared) prepareDisplay(holderUserId());
+        } else {
+            restoreDisplay(reason);
+        }
+    }
+
+    /** 当前持有显示参数的用户：会话优先，其次投放。 */
+    private static int holderUserId() {
+        return sessionHolding() ? SESSION.userId() : castUserId;
+    }
+
     /** 按记录恢复；全部完成后清除记录，有失败时保留记录并报告。 */
     private static void restoreDisplay(@NonNull String reason) {
         Context system = context;
         if (system == null) return;
+        displayPrepared = false;
         ContentResolver resolver = system.getContentResolver();
         String saved;
         try {

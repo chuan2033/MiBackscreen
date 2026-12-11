@@ -38,6 +38,26 @@ public class RearDesktopPolicyTest {
     }
 
     @Test
+    public void lowDensityOptionsAreAccepted() {
+        assertEquals(220, RearDesktopPolicy.parseDensity("220"));
+        assertEquals(200, RearDesktopPolicy.parseDensity("200"));
+        assertEquals("200", RearDesktopPolicy.normalizeDensity("200"));
+        assertTrue(RearDesktopPolicy.shouldApplyDensity(220));
+        assertTrue(RearDesktopPolicy.shouldApplyDensity(200));
+        assertNull("档位之外的值仍然拒绝", RearDesktopPolicy.normalizeDensity("180"));
+    }
+
+    @Test
+    public void displayHeldBySessionOrDensityCast() {
+        assertTrue("会话进行中总是保持", RearDesktopPolicy.displayHeld(true, false, false, 0));
+        assertTrue(RearDesktopPolicy.displayHeld(false, true, true, 240));
+        assertFalse("投放开关关闭", RearDesktopPolicy.displayHeld(false, true, false, 240));
+        assertFalse("档位 0 的投放不调整", RearDesktopPolicy.displayHeld(false, true, true, 0));
+        assertFalse("没有投放", RearDesktopPolicy.displayHeld(false, false, true, 240));
+        assertTrue("会话结束、投放仍在", RearDesktopPolicy.displayHeld(false, true, true, 200));
+    }
+
+    @Test
     public void remoteValueParsingUsesDefaultForMissingOrInvalid() {
         // system_server 现读远程偏好：缺失（null）与非法值都按默认 280。
         assertEquals(280, RearDesktopPolicy.parseDensity(null));

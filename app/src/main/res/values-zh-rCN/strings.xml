@@ -512,6 +512,10 @@
     <string name="rear_desktop_density_unchanged">不调整</string>
     <string name="rear_desktop_density_value">%1$d dpi</string>
     <string name="rear_desktop_density_pending">已保存，模块服务重连后生效</string>
+    <string name="rear_cast_density_title">投到背屏时也调整密度</string>
+    <string name="rear_cast_density_summary">用控制中心磁贴或背屏快捷面板投到背屏的应用，也按上面的密度显示，拉回主屏后恢复</string>
+    <string name="rear_avoid_camera_title">背屏应用避开摄像头</string>
+    <string name="rear_avoid_camera_summary">全屏视频、游戏等应用不再显示到摄像头下方，可用宽度会变窄；更新模块后需重启手机一次</string>
     <string name="rear_desktop_note_entry">打开背屏上的 Farside 应用卡；点按应用启动，长按置顶。</string>
     <string name="rear_desktop_note_reboot">需要勾选「系统框架」和背屏中心作用域并重启手机。</string>
     <string name="rear_desktop_note_locked">先解锁主屏。锁屏时系统只允许内置名单里的应用显示在背屏。</string>

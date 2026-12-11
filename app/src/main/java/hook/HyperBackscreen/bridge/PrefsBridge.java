@@ -182,6 +182,10 @@ public final class PrefsBridge {
     public static final boolean DEFAULT_REAR_LYRIC_IN_AOD = false;
     /** Farside 音乐卡片默认开：不依赖其它模块，宿主找不到挂载点时自动保留原卡片。 */
     public static final boolean DEFAULT_REAR_MUSIC_CARD = true;
+    /** 投到背屏的应用也调整背屏密度：默认开，与背屏桌面启动的应用一致。 */
+    public static final boolean DEFAULT_REAR_CAST_DENSITY = true;
+    /** 背屏应用避开摄像头默认关：全屏视频、游戏会变窄。 */
+    public static final boolean DEFAULT_REAR_AVOID_CAMERA = false;
 
     /**
      * 配置备份覆盖的偏好键：只收「会改变行为或观感」的键。
@@ -215,6 +219,8 @@ public final class PrefsBridge {
         BACKUP_BOOLEAN_DEFAULTS.put(Constants.KEY_ENABLE_REAR_LYRIC, DEFAULT_ENABLE_REAR_LYRIC);
         BACKUP_BOOLEAN_DEFAULTS.put(Constants.KEY_REAR_LYRIC_IN_AOD, DEFAULT_REAR_LYRIC_IN_AOD);
         BACKUP_BOOLEAN_DEFAULTS.put(Constants.KEY_REAR_MUSIC_CARD, DEFAULT_REAR_MUSIC_CARD);
+        BACKUP_BOOLEAN_DEFAULTS.put(Constants.KEY_REAR_CAST_DENSITY, DEFAULT_REAR_CAST_DENSITY);
+        BACKUP_BOOLEAN_DEFAULTS.put(Constants.KEY_REAR_AVOID_CAMERA, DEFAULT_REAR_AVOID_CAMERA);
         BACKUP_BOOLEAN_DEFAULTS.put(Constants.KEY_CHECK_UPDATES, DEFAULT_CHECK_UPDATES);
         BACKUP_BOOLEAN_DEFAULTS.put(Constants.KEY_FLOATING_NAV_BAR, DEFAULT_FLOATING_NAV_BAR);
         BACKUP_BOOLEAN_DEFAULTS.put(Constants.KEY_LIQUID_GLASS, DEFAULT_LIQUID_GLASS);
@@ -1422,6 +1428,33 @@ public final class PrefsBridge {
                 module, Constants.KEY_REAR_DESKTOP_DENSITY, String.valueOf(RearDesktopPolicy.DEFAULT_DENSITY)));
     }
 
+    public static boolean readRearCastDensityForUi(@NonNull Context context) {
+        return readForUi(context, Constants.KEY_REAR_CAST_DENSITY, DEFAULT_REAR_CAST_DENSITY);
+    }
+
+    /** 同步提交（Binder，调用方放 IO 线程）：提交成功后再请 system_server 重新读取。 */
+    public static boolean writeRearCastDensityFromUi(@NonNull Context context, boolean enabled) {
+        return writeFromUiCommitted(context, Constants.KEY_REAR_CAST_DENSITY, enabled);
+    }
+
+    /** system_server 在投到背屏、拉回主屏与密度刷新时现读。 */
+    public static boolean shouldApplyRearCastDensity(@NonNull XposedModule module) {
+        return readForHook(module, Constants.KEY_REAR_CAST_DENSITY, DEFAULT_REAR_CAST_DENSITY);
+    }
+
+    public static boolean readRearAvoidCameraForUi(@NonNull Context context) {
+        return readForUi(context, Constants.KEY_REAR_AVOID_CAMERA, DEFAULT_REAR_AVOID_CAMERA);
+    }
+
+    public static boolean writeRearAvoidCameraFromUi(@NonNull Context context, boolean enabled) {
+        return writeFromUiCommitted(context, Constants.KEY_REAR_AVOID_CAMERA, enabled);
+    }
+
+    /** system_server 布局背屏应用窗口时现读。 */
+    public static boolean shouldAvoidRearCamera(@NonNull XposedModule module) {
+        return readForHook(module, Constants.KEY_REAR_AVOID_CAMERA, DEFAULT_REAR_AVOID_CAMERA);
+    }
+
     public static boolean readShowFunctionCount(@NonNull Context context) {
         return local(context).getBoolean(Constants.KEY_SHOW_FUNCTION_COUNT, DEFAULT_SHOW_FUNCTION_COUNT);
     }
@@ -1989,6 +2022,8 @@ public final class PrefsBridge {
             flushUiBooleanPreference(localPrefs, remotePrefs, Constants.KEY_ENABLE_REAR_LYRIC);
             flushUiBooleanPreference(localPrefs, remotePrefs, Constants.KEY_REAR_LYRIC_IN_AOD);
             flushUiBooleanPreference(localPrefs, remotePrefs, Constants.KEY_REAR_MUSIC_CARD);
+            flushUiBooleanPreference(localPrefs, remotePrefs, Constants.KEY_REAR_CAST_DENSITY);
+            flushUiBooleanPreference(localPrefs, remotePrefs, Constants.KEY_REAR_AVOID_CAMERA);
             flushUiStringPreference(localPrefs, remotePrefs, Constants.KEY_DOUBLE_TAP_WAKE_DISABLED_PACKAGES);
             flushUiStringPreference(localPrefs, remotePrefs, Constants.KEY_DOUBLE_TAP_SLEEP_DISABLED_PACKAGES);
             flushUiStringPreference(localPrefs, remotePrefs, Constants.KEY_MUSIC_WIDGET_WHITELIST_PACKAGES);
@@ -2081,6 +2116,8 @@ public final class PrefsBridge {
             syncBooleanKey(localPrefs, remotePrefs, Constants.KEY_ENABLE_REAR_LYRIC, DEFAULT_ENABLE_REAR_LYRIC);
             syncBooleanKey(localPrefs, remotePrefs, Constants.KEY_REAR_LYRIC_IN_AOD, DEFAULT_REAR_LYRIC_IN_AOD);
             syncBooleanKey(localPrefs, remotePrefs, Constants.KEY_REAR_MUSIC_CARD, DEFAULT_REAR_MUSIC_CARD);
+            syncBooleanKey(localPrefs, remotePrefs, Constants.KEY_REAR_CAST_DENSITY, DEFAULT_REAR_CAST_DENSITY);
+            syncBooleanKey(localPrefs, remotePrefs, Constants.KEY_REAR_AVOID_CAMERA, DEFAULT_REAR_AVOID_CAMERA);
             syncStringKey(
                     localPrefs,
                     remotePrefs,

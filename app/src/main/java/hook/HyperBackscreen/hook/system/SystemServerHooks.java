@@ -22,7 +22,8 @@ import hook.HyperBackscreen.hook.ModuleMain;
 
 /**
  * system_server 进程里的 Hook：背屏封面显示开关、背屏双击 / 定时关闭期间的唤醒拦截、
- * 背屏息屏超时覆盖、「一直亮屏」时背屏不跟随电源键熄灭、主屏高负载（游戏）时保持背屏常亮；应用投放到背屏的执行端在
+ * 背屏息屏超时覆盖、「一直亮屏」时背屏不跟随电源键熄灭、主屏高负载（游戏）时保持背屏常亮、
+ * 背屏应用避开摄像头（{@link RearCameraAvoidance}）；应用投放到背屏的执行端在
  * {@link RearCastHost}（systemReady 之后注册接收器）。
  *
  * <p>{@link ModuleMain} 在 onModuleLoaded / onSystemServerStarting / onPackageReady("android")
@@ -140,6 +141,7 @@ public final class SystemServerHooks {
                 chain -> {
                     Object groupIdValue = chain.getArgs().get(0);
                     Object detailsValue = chain.getArgs().get(1);
+                    notifyRearWake(groupIdValue);
                     if (RearScreenScheduleHost.shouldBlockRearWake(module, groupIdValue)) {
                         module.log(Log.DEBUG, Constants.LOG_TAG,
                                 "Rear screen wake skipped by schedule: " + detailsValue);
@@ -175,6 +177,7 @@ public final class SystemServerHooks {
                 chain -> {
                     Object groupIdValue = chain.getArgs().get(0);
                     Object detailsValue = chain.getArgs().get(1);
+                    notifyRearWake(groupIdValue);
                     if (RearScreenScheduleHost.shouldBlockRearWake(module, groupIdValue)) {
                         module.log(Log.DEBUG, Constants.LOG_TAG,
                                 "Rear screen wake skipped by schedule: " + detailsValue);
@@ -324,6 +327,8 @@ public final class SystemServerHooks {
         installDoubleTapSleepFilterHook(classLoader);
         // 背屏桌面：ROM 启动判定诊断与任务变化通知。同样互不依赖。
         installRearDesktopHooks(classLoader);
+        // 背屏应用避开摄像头：布局前改写背屏应用窗口的 cutout 设置，开关在回调里现读。
+        RearCameraAvoidance.install(module, classLoader);
         return coverHookInstalled && (powerWakeHookInstalled || coverWakeHookInstalled);
     }
 
@@ -401,6 +406,19 @@ public final class SystemServerHooks {
         RearDesktopHost.setTaskEventsAvailable(installed > 0);
         module.log(Log.INFO, Constants.LOG_TAG, "Rear desktop: task change hooks " + installed + "/"
                 + Constants.SYSTEM_TASK_CHANGE_NOTIFY_METHODS.length);
+    }
+
+    /** 背屏（display group 1）的唤醒请求转给投放核对；在 PMS 锁内，只投递 Handler 消息。 */
+    private void notifyRearWake(@Nullable Object groupIdValue) {
+        if (!(groupIdValue instanceof Integer)
+                || (Integer) groupIdValue != Constants.SYSTEM_SECONDARY_DISPLAY_GROUP_ID) {
+            return;
+        }
+        try {
+            RearDesktopHost.onRearWakeRequested();
+        } catch (Throwable ignored) {
+            // 只影响暂停中的投放何时恢复，不影响唤醒本身。
+        }
     }
 
     /**

@@ -182,6 +182,8 @@ internal object RearDesktopPanel {
                 showControls(sessionId)
                 maybeRecordRecent(sessionId)
             }
+            // 背屏息屏时首页盖住了会话任务：控制条先收起，背屏亮起后系统回报显示中再显示。
+            RearDesktopSession.State.SUSPENDED -> RearSessionControls.hide(sessionId)
             RearDesktopSession.State.IDLE -> {
                 if (sessionId == pendingRecentSessionId) pendingRecentComponent = null
                 RearSessionControls.hide()
@@ -229,6 +231,7 @@ internal object RearDesktopPanel {
                     showControls(sessionId)
                     maybeRecordRecent(sessionId)
                 }
+                RearDesktopSession.State.SUSPENDED -> RearSessionControls.hide(sessionId)
                 RearDesktopSession.State.IDLE -> {
                     if (sessionId == pendingRecentSessionId) pendingRecentComponent = null
                     RearSessionControls.hide(sessionId)

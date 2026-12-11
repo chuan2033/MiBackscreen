@@ -353,6 +353,29 @@ public class RearCastPolicyTest {
     }
 
     @Test
+    public void castSuspendsWhenRearDozesAndResumesOnWake() {
+        RearCastPolicy.Presence home = RearCastPolicy.Presence.HOME_ON_TOP;
+        assertEquals("熄屏时首页盖上来：暂停", RearCastPolicy.CastStep.SUSPEND, RearCastPolicy.castStep(home, false, false));
+        assertEquals("暂停中仍熄屏", RearCastPolicy.CastStep.KEEP, RearCastPolicy.castStep(home, false, true));
+        assertEquals("亮屏后恢复", RearCastPolicy.CastStep.RESUME, RearCastPolicy.castStep(home, true, true));
+        assertEquals("亮屏时用户回首页：结束", RearCastPolicy.CastStep.END, RearCastPolicy.castStep(home, true, false));
+    }
+
+    @Test
+    public void castStepForOtherPresences() {
+        assertEquals(RearCastPolicy.CastStep.KEEP,
+                RearCastPolicy.castStep(RearCastPolicy.Presence.VISIBLE, true, false));
+        assertEquals("暂停中的任务又出现在最上层：恢复调整",
+                RearCastPolicy.CastStep.RESUME, RearCastPolicy.castStep(RearCastPolicy.Presence.VISIBLE, true, true));
+        assertEquals("被锁屏遮住时保留",
+                RearCastPolicy.CastStep.KEEP, RearCastPolicy.castStep(RearCastPolicy.Presence.HIDDEN, false, false));
+        assertEquals(RearCastPolicy.CastStep.END,
+                RearCastPolicy.castStep(RearCastPolicy.Presence.ON_MAIN, true, true));
+        assertEquals(RearCastPolicy.CastStep.END,
+                RearCastPolicy.castStep(RearCastPolicy.Presence.GONE, false, false));
+    }
+
+    @Test
     public void launchObservationFindsRearTaskAndOwnership() {
         List<TaskEntry> rear = Arrays.asList(
                 task(60, "com.example.app", STANDARD, FULLSCREEN, true),

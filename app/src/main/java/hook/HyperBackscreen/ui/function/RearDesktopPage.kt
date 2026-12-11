@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -28,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 @Composable
@@ -37,6 +39,8 @@ internal fun RearDesktopPage(onRearScreenTimingClick: () -> Unit, onBack: () -> 
     val feedback = LocalUiFeedback.current
     val scope = rememberCoroutineScope()
     var density by remember { mutableIntStateOf(PrefsBridge.readRearDesktopDensityForUi(context)) }
+    var castDensity by remember { mutableStateOf(PrefsBridge.readRearCastDensityForUi(context)) }
+    var avoidCamera by remember { mutableStateOf(PrefsBridge.readRearAvoidCameraForUi(context)) }
 
     DetailPageScaffold(
         title = stringResource(R.string.rear_apps_title),
@@ -66,6 +70,38 @@ internal fun RearDesktopPage(onRearScreenTimingClick: () -> Unit, onBack: () -> 
                         }
                     }
                 )
+                SwitchPreference(
+                    checked = castDensity,
+                    onCheckedChange = { enabled ->
+                        castDensity = enabled
+                        scope.launch {
+                            val synced = withContext(Dispatchers.IO) {
+                                PrefsBridge.writeRearCastDensityFromUi(context, enabled)
+                            }
+                            if (synced) {
+                                refreshSessionDensity(context)
+                            } else {
+                                feedback?.show(resources.getString(R.string.rear_desktop_density_pending))
+                            }
+                        }
+                    },
+                    title = stringResource(R.string.rear_cast_density_title),
+                    summary = stringResource(R.string.rear_cast_density_summary)
+                )
+                SwitchPreference(
+                    checked = avoidCamera,
+                    onCheckedChange = { enabled ->
+                        avoidCamera = enabled
+                        scope.launch {
+                            val synced = withContext(Dispatchers.IO) {
+                                PrefsBridge.writeRearAvoidCameraFromUi(context, enabled)
+                            }
+                            if (!synced) feedback?.show(resources.getString(R.string.rear_desktop_density_pending))
+                        }
+                    },
+                    title = stringResource(R.string.rear_avoid_camera_title),
+                    summary = stringResource(R.string.rear_avoid_camera_summary)
+                )
                 ArrowPreference(
                     title = stringResource(R.string.rear_screen_timing_title),
                     onClick = onRearScreenTimingClick
@@ -80,7 +116,10 @@ internal fun RearDesktopPage(onRearScreenTimingClick: () -> Unit, onBack: () -> 
     }
 }
 
-/** 档位已同步到远程偏好：请 system_server 为正在显示的会话重新读取。没有会话时系统回报 NO_SESSION。 */
+/**
+ * 档位或「投到背屏时也调整密度」已同步到远程偏好：请 system_server 为正在显示的会话或投放重新读取。
+ * 两者都没有时系统回报 NO_SESSION。
+ */
 private fun refreshSessionDensity(context: Context) {
     RearCastClient.send(context.applicationContext, Constants.REAR_CAST_OP_DENSITY_REFRESH, Bundle(),
         RearCastClient.ResultCallback { outcome, _, _ ->

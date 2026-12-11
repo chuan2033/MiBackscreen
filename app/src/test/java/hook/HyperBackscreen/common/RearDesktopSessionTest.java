@@ -67,6 +67,68 @@ public class RearDesktopSessionTest {
     }
 
     @Test
+    public void dozingRearHomeSuspendsAndWakeResumes() {
+        RearDesktopSession session = new RearDesktopSession();
+        int id = showing(session, "r1", 0);
+        // 背屏按超时息屏，系统把首页移到最前。
+        RearDesktopSession.Decision suspended = session.onSnapshot(Presence.HOME_ON_TOP, false, false, 10_000);
+        assertEquals(Kind.SUSPEND, suspended.kind);
+        assertEquals(id, suspended.sessionId);
+        assertEquals(State.SUSPENDED, session.state());
+        assertFalse("暂停中不接受控制", session.controlsAllowed());
+        assertEquals(Kind.REJECT, session.onControl(Op.PANEL_HOME, id, 10_100).kind);
+        assertEquals("仍在息屏", Kind.NONE, session.onSnapshot(Presence.HOME_ON_TOP, false, false, 60_000).kind);
+
+        RearDesktopSession.Decision resumed = session.onSnapshot(Presence.HOME_ON_TOP, true, false, 61_000);
+        assertEquals(Kind.RESUME, resumed.kind);
+        assertEquals(State.SHOWING, session.state());
+        assertFalse("任务移回最前之前不允许控制", session.controlsAllowed());
+        assertEquals(Kind.NONE, session.onSnapshot(Presence.VISIBLE, true, false, 61_200).kind);
+        assertTrue(session.controlsAllowed());
+        assertEquals(41, session.taskId());
+    }
+
+    @Test
+    public void suspendedSessionWaitsForUnlock() {
+        RearDesktopSession session = new RearDesktopSession();
+        showing(session, "r1", 0);
+        session.onSnapshot(Presence.HOME_ON_TOP, false, false, 10_000);
+        assertEquals("手机锁着不恢复", Kind.NONE, session.onSnapshot(Presence.HOME_ON_TOP, true, true, 20_000).kind);
+        assertEquals(State.SUSPENDED, session.state());
+        assertEquals(Kind.RESUME, session.onSnapshot(Presence.HOME_ON_TOP, true, false, 30_000).kind);
+    }
+
+    @Test
+    public void suspendedSessionTaskVisibleAgainResumesConfirmed() {
+        RearDesktopSession session = new RearDesktopSession();
+        showing(session, "r1", 0);
+        session.onSnapshot(Presence.HOME_ON_TOP, false, false, 10_000);
+        assertEquals(Kind.RESUME, session.onSnapshot(Presence.VISIBLE, true, false, 20_000).kind);
+        assertTrue(session.controlsAllowed());
+    }
+
+    @Test
+    public void suspendedSessionEndsWhenTaskLeaves() {
+        RearDesktopSession session = new RearDesktopSession();
+        showing(session, "r1", 0);
+        session.onSnapshot(Presence.HOME_ON_TOP, false, false, 10_000);
+        assertEquals(EndReason.TASK_REMOVED, session.onSnapshot(Presence.GONE, false, false, 20_000).reason);
+
+        RearDesktopSession other = new RearDesktopSession();
+        showing(other, "r2", 0);
+        other.onSnapshot(Presence.HOME_ON_TOP, false, false, 10_000);
+        assertEquals(EndReason.MOVED_TO_MAIN, other.onSnapshot(Presence.ON_MAIN, false, false, 20_000).reason);
+        assertEquals(EndReason.USER_SWITCHED, showingThenSuspendedSystemEnd().reason);
+    }
+
+    private static RearDesktopSession.Decision showingThenSuspendedSystemEnd() {
+        RearDesktopSession session = new RearDesktopSession();
+        showing(session, "r3", 0);
+        session.onSnapshot(Presence.HOME_ON_TOP, false, false, 10_000);
+        return session.onSystemEnd(EndReason.USER_SWITCHED);
+    }
+
+    @Test
     public void preexistingTaskLeftOnRearMovesBackToMain() {
         RearDesktopSession session = new RearDesktopSession();
         int id = launch(session, "r1", 0).sessionId;

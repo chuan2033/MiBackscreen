@@ -274,19 +274,31 @@ public final class RearCastHost {
             Op effective = op == Op.TOGGLE ? RearCastPolicy.resolveToggle(rearTarget != null) : op;
             if (effective == Op.TO_MAIN) {
                 if (rearTarget == null) return Reply.of(Constants.REAR_CAST_RESULT_NO_APP_ON_REAR);
-                return move(module, rearTarget, Constants.SYSTEM_MAIN_DISPLAY_ID,
+                // 先恢复背屏密度再移任务：应用先在背屏按原密度重建，回到主屏时与不调整密度时一样。
+                // 直接从低密度移到主屏时，部分应用（例如抖音）回到主屏后仍按背屏的尺寸排版。
+                boolean released = notifyCast(module, rearTarget.rootTaskId, false);
+                Reply result = move(module, rearTarget, Constants.SYSTEM_MAIN_DISPLAY_ID,
                         Constants.REAR_CAST_RESULT_MOVED_TO_MAIN);
+                if (result.code != Constants.REAR_CAST_RESULT_MOVED_TO_MAIN && released) {
+                    // 没移成功，任务还在背屏：按档位重新调整。
+                    notifyCast(module, rearTarget.rootTaskId, true);
+                }
+                return result;
             }
             // 锁屏（需要凭据）时主屏任务仍可能报告为可见；移到背屏会绕过锁屏显示内容，直接拒绝。
             // 拉回主屏不受影响：回到主屏后仍在锁屏之下。
             if (isDeviceLocked(module, context)) return Reply.of(Constants.REAR_CAST_RESULT_LOCKED);
             TaskEntry mainTarget = RearCastPolicy.pickMainToRear(SystemApi.readRootTasks(Constants.SYSTEM_MAIN_DISPLAY_ID));
             if (mainTarget == null) return Reply.of(Constants.REAR_CAST_RESULT_NO_APP_ON_MAIN);
+            // 先调背屏密度再移任务：应用到背屏时已是新密度，只经历一次配置变化。移动失败就撤回。
+            notifyCast(module, mainTarget.rootTaskId, true);
             Reply result = move(module, mainTarget, Constants.SYSTEM_SECONDARY_DISPLAY_ID,
                     Constants.REAR_CAST_RESULT_MOVED_TO_REAR);
             if (result.code == Constants.REAR_CAST_RESULT_MOVED_TO_REAR) {
                 // 背屏可能正熄着：移过去之后点亮，让用户立刻看到。失败只记日志，不影响结果。
                 RearScreenScheduleHost.requestRearWake(module, "FarsideRearCast", LOG_LABEL);
+            } else {
+                notifyCast(module, mainTarget.rootTaskId, false);
             }
             return result;
         } catch (SystemApi.TaskApiException error) {
@@ -294,6 +306,23 @@ public final class RearCastHost {
             return Reply.of(Constants.REAR_CAST_RESULT_API_UNAVAILABLE);
         } finally {
             Binder.restoreCallingIdentity(token);
+        }
+    }
+
+    /**
+     * 告诉 {@link RearDesktopHost} 任务要投到背屏或要离开背屏，由它按「投到背屏也调整密度」调整或恢复背屏密度；
+     * 失败只记日志。离开时返回这次是否结束了对该任务的投放。
+     */
+    private static boolean notifyCast(@NonNull ModuleMain module, int rootTaskId, boolean toRear) {
+        try {
+            if (toRear) {
+                RearDesktopHost.onCastToRear(rootTaskId);
+                return true;
+            }
+            return RearDesktopHost.onCastLeftRear(rootTaskId);
+        } catch (Throwable error) {
+            module.log(Log.WARN, TAG, LOG_LABEL + ": cast display update failed", error);
+            return false;
         }
     }
 

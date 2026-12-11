@@ -13,6 +13,9 @@ import hook.HyperBackscreen.common.RearCastPolicy.Presence;
  *
  * <p>状态：空闲 → （等待认证）→ 正在启动 → 显示中 → 正在结束 → 空闲。每次受理分配新的会话编号，
  * 计时事件与控制请求都带会话编号，旧会话的事件直接忽略。
+ *
+ * <p>显示中时背屏按超时息屏，系统会把背屏首页移到最前，这时进入暂停：控制条收起，背屏显示参数先恢复；
+ * 背屏亮起且手机已解锁后回到显示中，由系统侧把会话任务移回背屏最前。背屏亮着时首页盖上来是用户自己回了首页，照常结束。
  */
 public final class RearDesktopSession {
     /** 启动后等待任务在背屏可见的上限。 */
@@ -25,7 +28,9 @@ public final class RearDesktopSession {
     public static final long ENDING_TIMEOUT_MS = 2_000L;
 
     public enum State {
-        IDLE("idle"), AWAITING_AUTH("awaiting_auth"), LAUNCHING("launching"), SHOWING("showing"), ENDING("ending");
+        IDLE("idle"), AWAITING_AUTH("awaiting_auth"), LAUNCHING("launching"), SHOWING("showing"), ENDING("ending"),
+        /** 背屏息屏时首页盖住了会话任务；背屏亮起后恢复。 */
+        SUSPENDED("suspended");
 
         @NonNull
         public final String wire;
@@ -146,6 +151,10 @@ public final class RearDesktopSession {
             SHOW,
             /** 执行控制动作。 */
             CONTROL,
+            /** 背屏息屏、首页盖住会话任务：收起控制条，恢复背屏显示参数。 */
+            SUSPEND,
+            /** 背屏亮起：重新调整显示参数，把会话任务移回背屏最前，显示控制条。 */
+            RESUME,
             /** 会话结束：释放控制条、恢复显示参数、发布结束通知。 */
             END
         }
@@ -383,13 +392,36 @@ public final class RearDesktopSession {
         return Decision.none();
     }
 
+    /** 手机未锁定时的一次任务快照，见 {@link #onSnapshot(Presence, boolean, boolean, long)}。 */
+    @NonNull
+    public Decision onSnapshot(@NonNull Presence presence, boolean rearAwake, long now) {
+        return onSnapshot(presence, rearAwake, false, now);
+    }
+
     /**
-     * 显示中 / 正在结束时的一次任务快照。
+     * 显示中 / 暂停 / 正在结束时的一次任务快照。
      *
-     * @param rearDisplayOn 背屏亮着；熄灭期间任务不可见不计入回收时限
+     * @param rearAwake      背屏处于唤醒状态（息屏显示不算）；熄屏期间任务不可见不计入回收时限，
+     *                       首页盖上来时据此区分系统息屏与用户回首页
+     * @param keyguardLocked 手机锁定；锁定时暂停中的会话不恢复，解锁后再核对
      */
     @NonNull
-    public Decision onSnapshot(@NonNull Presence presence, boolean rearDisplayOn, long now) {
+    public Decision onSnapshot(@NonNull Presence presence, boolean rearAwake, boolean keyguardLocked, long now) {
+        if (state == State.SUSPENDED) {
+            switch (presence) {
+                case VISIBLE:
+                    return resume(true);
+                case HOME_ON_TOP:
+                    return rearAwake && !keyguardLocked ? resume(false) : Decision.none();
+                case ON_MAIN:
+                    return end(EndReason.MOVED_TO_MAIN);
+                case GONE:
+                    return end(EndReason.TASK_REMOVED);
+                case HIDDEN:
+                default:
+                    return Decision.none();
+            }
+        }
         if (state == State.SHOWING) {
             switch (presence) {
                 case VISIBLE:
@@ -397,6 +429,13 @@ public final class RearDesktopSession {
                     hiddenSince = -1L;
                     return Decision.none();
                 case HOME_ON_TOP:
+                    if (!rearAwake) {
+                        state = State.SUSPENDED;
+                        confirmed = false;
+                        hiddenSince = -1L;
+                        return new Decision(Decision.Kind.SUSPEND, Constants.REAR_CAST_RESULT_DONE, sessionId,
+                                null, true, 0);
+                    }
                     return end(EndReason.HOME);
                 case ON_MAIN:
                     return end(EndReason.MOVED_TO_MAIN);
@@ -405,7 +444,7 @@ public final class RearDesktopSession {
                 case HIDDEN:
                 default:
                     confirmed = false;
-                    if (!rearDisplayOn) {
+                    if (!rearAwake) {
                         hiddenSince = -1L;
                         return Decision.none();
                     }
@@ -484,6 +523,18 @@ public final class RearDesktopSession {
             default:
                 return Decision.none();
         }
+    }
+
+    /**
+     * 暂停结束，回到显示中。任务已经在最上层可见时直接确认；仍被首页盖着时由系统侧移回最前，
+     * 下一次快照确认可见后才允许控制。
+     */
+    @NonNull
+    private Decision resume(boolean alreadyVisible) {
+        state = State.SHOWING;
+        confirmed = alreadyVisible;
+        hiddenSince = -1L;
+        return new Decision(Decision.Kind.RESUME, Constants.REAR_CAST_RESULT_DONE, sessionId, null, true, 0);
     }
 
     /** 用户切换、背屏移除、系统接口不可用时立即结束。 */
