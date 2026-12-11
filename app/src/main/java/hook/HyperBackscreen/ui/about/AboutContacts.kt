@@ -67,6 +67,12 @@ internal val TEAM: List<TeamMember> = listOf(
     TeamMember(name = "川意", role = "UI设计", github = "MiChongs"),
 )
 
+/**
+ * 关于页联网内容（成员资料、成员头像、群头像）的刷新间隔：缓存超过一天才重新请求，请求失败继续用旧缓存。
+ * 未登录的 GitHub API 每小时只给 60 次，一天一次足够。
+ */
+private const val ABOUT_REFRESH_MS = 24L * 60 * 60 * 1000
+
 /** GitHub 公开资料里关于页要用的部分；没填的字段为 null。 */
 @Immutable
 internal data class GitHubProfile(
@@ -75,7 +81,7 @@ internal data class GitHubProfile(
 )
 
 /**
- * 读成员的 GitHub 公开资料。先给缓存（内存，其次缓存目录），缓存超过 [GitHubProfiles.REFRESH_MS]
+ * 读成员的 GitHub 公开资料。先给缓存（内存，其次缓存目录），缓存超过 [ABOUT_REFRESH_MS]
  * 才再请求接口；请求失败就继续用旧缓存，一次都没读到时为 null，由调用方用 [TeamMember] 的兜底文字。
  */
 @Composable
@@ -90,15 +96,13 @@ internal fun rememberGitHubProfile(login: String): GitHubProfile? {
 private object GitHubProfiles {
     val memory = ConcurrentHashMap<String, GitHubProfile>()
 
-    /** 未登录的 GitHub API 每小时只给 60 次，资料一天刷一次足够。 */
-    const val REFRESH_MS = 24L * 60 * 60 * 1000
     private const val TIMEOUT_MS = 8_000
 
     suspend fun load(context: Context, login: String): GitHubProfile? = withContext(Dispatchers.IO) {
         val file = File(File(context.cacheDir, "github").apply { mkdirs() }, "$login.json")
         val cached = runCatching { parse(file.readText()) }.getOrNull()
         if (cached != null) memory[login] = cached
-        val fresh = cached != null && System.currentTimeMillis() - file.lastModified() < REFRESH_MS
+        val fresh = cached != null && System.currentTimeMillis() - file.lastModified() < ABOUT_REFRESH_MS
         if (fresh) return@withContext cached
         val body = runCatching { fetch(login) }.getOrNull() ?: return@withContext cached
         val profile = runCatching { parse(body) }.getOrNull() ?: return@withContext cached
@@ -167,8 +171,8 @@ internal fun openInQq(context: Context, uri: String, number: String): Boolean {
 }
 
 /**
- * 联网加载的圆形头像。先查内存，再查缓存目录，最后才下载；任何一步失败都显示 [fallback] 图标，
- * 没网、被墙或接口改版都不会让关于页出错。
+ * 联网加载的圆形头像。先显示内存或缓存目录里的图，缓存超过 [ABOUT_REFRESH_MS] 再重新下载；
+ * 下载失败继续用旧图，一张都没有时显示 [fallback] 图标，没网、被墙或接口改版都不会让关于页出错。
  */
 @Composable
 internal fun AboutAvatar(
@@ -178,8 +182,8 @@ internal fun AboutAvatar(
     size: Dp = 40.dp,
 ) {
     val context = LocalContext.current
-    val image by produceState(initialValue = url?.let { AvatarCache.memory[it] }, url) {
-        value = url?.let { AvatarCache.memory[it] ?: AvatarCache.load(context.applicationContext, it) }
+    val image by produceState(initialValue = url?.let { AvatarCache.cached(it) }, url) {
+        value = url?.let { AvatarCache.load(context.applicationContext, it) } ?: value
     }
     Box(
         modifier = modifier
@@ -208,7 +212,10 @@ internal fun AboutAvatar(
 }
 
 private object AvatarCache {
-    val memory = ConcurrentHashMap<String, ImageBitmap>()
+    /** [loadedAt] 是这张图的下载时间（缓存文件的修改时间），用来判断是否该刷新。 */
+    private class Entry(val image: ImageBitmap, val loadedAt: Long)
+
+    private val memory = ConcurrentHashMap<String, Entry>()
 
     /**
      * 解码后的最短边不小于这个像素数。头像显示 40dp，3 倍屏要 120px，留一倍余量；
@@ -217,23 +224,44 @@ private object AvatarCache {
     private const val MIN_DECODED_PX = 256
     private const val TIMEOUT_MS = 8_000
 
+    fun cached(url: String): ImageBitmap? = memory[url]?.image
+
+    /**
+     * 内存里的图不满一天直接用；否则读缓存文件，文件不存在或超过一天就重新下载。
+     * 下载成功才覆盖缓存文件；下载失败或下回来的数据解不出图时用旧文件，下次打开关于页再试。
+     */
     suspend fun load(context: Context, url: String): ImageBitmap? = withContext(Dispatchers.IO) {
-        memory[url]?.let { return@withContext it }
+        val now = System.currentTimeMillis()
+        memory[url]?.let { if (now - it.loadedAt < ABOUT_REFRESH_MS) return@withContext it.image }
         val file = File(File(context.cacheDir, "avatars").apply { mkdirs() }, "${url.hashCode().toUInt()}.jpg")
-        val bytes = runCatching { file.takeIf { it.isFile && it.length() > 0 }?.readBytes() }.getOrNull()
-            ?: runCatching { download(url) }.getOrNull()?.also { runCatching { file.writeBytes(it) } }
-            ?: return@withContext null
+        val cachedBytes = runCatching { file.takeIf { it.isFile && it.length() > 0 }?.readBytes() }.getOrNull()
+        val stale = cachedBytes == null || now - file.lastModified() >= ABOUT_REFRESH_MS
+        val downloaded = if (stale) runCatching { download(url) }.getOrNull() else null
+        if (downloaded != null) {
+            val fresh = decode(downloaded)
+            if (fresh != null) {
+                runCatching { file.writeBytes(downloaded) }
+                memory[url] = Entry(fresh, now)
+                return@withContext fresh
+            }
+        }
+        val old = cachedBytes?.let(::decode)
+        if (old == null) {
+            if (cachedBytes != null) file.delete()
+            return@withContext memory[url]?.image
+        }
+        old.also { memory[url] = Entry(it, file.lastModified()) }
+    }
+
+    private fun decode(bytes: ByteArray): ImageBitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         var sample = 1
         while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MIN_DECODED_PX) sample *= 2
         val bitmap: Bitmap = BitmapFactory.decodeByteArray(
             bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample },
-        ) ?: run {
-            file.delete()
-            return@withContext null
-        }
-        bitmap.asImageBitmap().also { memory[url] = it }
+        ) ?: return null
+        return bitmap.asImageBitmap()
     }
 
     private fun download(url: String): ByteArray {
