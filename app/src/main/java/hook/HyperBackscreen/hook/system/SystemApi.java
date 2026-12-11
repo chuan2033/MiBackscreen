@@ -1,5 +1,6 @@
 package hook.HyperBackscreen.hook.system;
 
+import android.annotation.SuppressLint;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -250,7 +251,9 @@ final class SystemApi {
     /**
      * 按用户发送广播并公开发送方身份（Context.sendBroadcastAsUser(Intent, UserHandle, String, Bundle)）；
      * 该重载缺失时退回不带选项的公开重载。
+     * 只在 system_server 里调用，进程本身持有 INTERACT_ACROSS_USERS；lint 按模块 App 的清单检查权限，这里不适用。
      */
+    @SuppressLint("MissingPermission")
     static void sendBroadcastAsUser(@NonNull Context context, @NonNull Intent intent, int userId,
                                     @Nullable Bundle options) throws Exception {
         UserHandle user = userHandle(userId);

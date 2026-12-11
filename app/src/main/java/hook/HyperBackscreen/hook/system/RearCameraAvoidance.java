@@ -117,7 +117,7 @@ final class RearCameraAvoidance {
                 boolean miuiAlways = miuiAlwaysField != null && miuiAlwaysField.getBoolean(attrs);
                 if (!RearCameraPolicy.needsOverride(attrs.layoutInDisplayCutoutMode, miuiAlways)) return;
                 SAVED.put(window, new Saved(attrs.layoutInDisplayCutoutMode, miuiAlways));
-                attrs.layoutInDisplayCutoutMode = RearCameraPolicy.CUTOUT_MODE_NEVER;
+                attrs.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER;
                 if (miuiAlwaysField != null) miuiAlwaysField.setBoolean(attrs, false);
                 if (packageName != null && !packageName.equals(lastAppliedPackage)) {
                     lastAppliedPackage = packageName;
@@ -128,7 +128,7 @@ final class RearCameraAvoidance {
             Saved saved = SAVED.remove(window);
             if (saved == null) return;
             // 只改回模块写过的值；期间应用自己更新过参数（已不是 NEVER / false）就保留应用的新值。
-            if (attrs.layoutInDisplayCutoutMode == RearCameraPolicy.CUTOUT_MODE_NEVER) {
+            if (attrs.layoutInDisplayCutoutMode == WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER) {
                 attrs.layoutInDisplayCutoutMode = saved.cutoutMode;
             }
             if (miuiAlwaysField != null && !miuiAlwaysField.getBoolean(attrs)) {

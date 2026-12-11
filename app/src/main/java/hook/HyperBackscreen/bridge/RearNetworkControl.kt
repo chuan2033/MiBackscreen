@@ -27,6 +27,10 @@ internal object RearNetworkControl {
             }
             else -> null
         }
+    } catch (error: SecurityException) {
+        // 读移动数据状态需要的权限被系统收回时，状态按未知处理，面板不显示这个开关的状态
+        Log.w(Constants.LOG_TAG, "Rear network status denied: $type", error)
+        null
     } catch (error: RuntimeException) {
         Log.w(Constants.LOG_TAG, "Rear network status unavailable: $type", error)
         null

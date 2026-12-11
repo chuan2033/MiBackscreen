@@ -1,5 +1,6 @@
 package hook.HyperBackscreen.common;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -37,5 +38,11 @@ public class RearCameraPolicyTest {
         assertTrue(RearCameraPolicy.needsOverride(3, false));
         assertFalse(RearCameraPolicy.needsOverride(RearCameraPolicy.CUTOUT_MODE_NEVER, false));
         assertTrue("MIUI 强制进入 cutout 时也要改", RearCameraPolicy.needsOverride(RearCameraPolicy.CUTOUT_MODE_NEVER, true));
+    }
+
+    @Test
+    public void neverModeMatchesSystemConstant() {
+        assertEquals(android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER,
+                RearCameraPolicy.CUTOUT_MODE_NEVER);
     }
 }
