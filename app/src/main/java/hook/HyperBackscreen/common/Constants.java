@@ -232,6 +232,8 @@ public final class Constants {
     public static final String REAR_CAST_OP_PANEL_EXIT = "panel_exit";
     /** 模块 App 的密度档位同步完成后请求 system_server 重新读取远程偏好。 */
     public static final String REAR_CAST_OP_DENSITY_REFRESH = "density_refresh";
+    /** 模块 App 请求恢复背屏官方密度：结束会话与投放，清除背屏强制密度与恢复记录，重启背屏中心。 */
+    public static final String REAR_CAST_OP_DISPLAY_RESET = "display_reset";
     /** 面板与 system_server 之间的协议版本；不一致时按坏请求拒绝。 */
     public static final int REAR_DESKTOP_PROTOCOL_VERSION = 1;
     public static final String EXTRA_REAR_DESKTOP_PROTOCOL = "rear_desktop_protocol";

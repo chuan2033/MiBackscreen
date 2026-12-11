@@ -553,6 +553,11 @@
     <string name="rear_desktop_density_pending">Saved. Applies after the module service reconnects</string>
     <string name="rear_cast_density_title">Apply density to cast apps</string>
     <string name="rear_cast_density_summary">Apps sent to the rear screen from the Control Center tile or the rear quick panel also use the density above. Restored when moved back to the main screen</string>
+    <string name="rear_display_reset_title">Restore stock rear density</string>
+    <string name="rear_display_reset_summary">Closes or moves back the apps open on the rear screen, restores the original rear screen density and restarts the rear screen center</string>
+    <string name="rear_display_reset_action">Restore</string>
+    <string name="rear_display_reset_done">Stock rear density restored</string>
+    <string name="rear_display_reset_failed">Restore failed. Restart the phone and try again</string>
     <string name="rear_avoid_camera_title">Keep rear apps clear of the camera</string>
     <string name="rear_avoid_camera_summary">Full-screen videos, games and similar apps no longer draw under the camera, leaving a narrower usable width. Restart the phone once after updating the module</string>
     <string name="rear_desktop_note_entry">Open the Farside card on the rear screen. Tap an app to launch it or hold it to pin it.</string>

@@ -146,7 +146,7 @@ public class RearDesktopSessionTest {
                 RearDesktopSession.leftoverFor(EndReason.EXIT, true, 7, false));
         for (EndReason reason : new EndReason[]{EndReason.TO_MAIN, EndReason.MOVED_TO_MAIN,
                 EndReason.TASK_REMOVED, EndReason.USER_SWITCHED, EndReason.DISPLAY_REMOVED,
-                EndReason.LAUNCH_TIMEOUT, EndReason.UNAVAILABLE}) {
+                EndReason.LAUNCH_TIMEOUT, EndReason.UNAVAILABLE, EndReason.DISPLAY_RESET}) {
             assertEquals(reason.wire, RearDesktopSession.Leftover.NONE,
                     RearDesktopSession.leftoverFor(reason, true, 7, true));
         }
@@ -384,6 +384,18 @@ public class RearDesktopSessionTest {
         assertEquals(Kind.NONE, session.onSystemEnd(EndReason.DISPLAY_REMOVED).kind);
         launch(session, "r2", 10);
         assertEquals(EndReason.DISPLAY_REMOVED, session.onSystemEnd(EndReason.DISPLAY_REMOVED).reason);
+    }
+
+    @Test
+    public void displayResetEndsShowingSession() {
+        RearDesktopSession session = new RearDesktopSession();
+        showing(session, "r1", 0);
+        RearDesktopSession.Decision end = session.onSystemEnd(EndReason.DISPLAY_RESET);
+        assertEquals(Kind.END, end.kind);
+        assertEquals(EndReason.DISPLAY_RESET, end.reason);
+        assertEquals(Constants.REAR_CAST_RESULT_DONE, end.resultCode);
+        assertEquals(RearDesktopSession.State.IDLE, session.state());
+        assertEquals(Kind.NONE, session.onSystemEnd(EndReason.DISPLAY_RESET).kind);
     }
 
     @Test

@@ -54,7 +54,9 @@ public final class RearDesktopSession {
         LAUNCH_DENIED("launch_denied"), LAUNCH_REDIRECTED("launch_redirected"),
         LAUNCH_TIMEOUT("launch_timeout"), LAUNCH_FAILED("launch_failed"),
         AUTH_FAILED("auth_failed"), AUTH_CANCELLED("auth_cancelled"), AUTH_TIMEOUT("auth_timeout"),
-        USER_SWITCHED("user_switched"), DISPLAY_REMOVED("display_removed"), UNAVAILABLE("unavailable");
+        USER_SWITCHED("user_switched"), DISPLAY_REMOVED("display_removed"), UNAVAILABLE("unavailable"),
+        /** 用户在模块 App 里恢复背屏官方密度；任务由执行端在密度恢复后移出背屏。 */
+        DISPLAY_RESET("display_reset");
 
         @NonNull
         public final String wire;
@@ -537,7 +539,7 @@ public final class RearDesktopSession {
         return new Decision(Decision.Kind.RESUME, Constants.REAR_CAST_RESULT_DONE, sessionId, null, true, 0);
     }
 
-    /** 用户切换、背屏移除、系统接口不可用时立即结束。 */
+    /** 用户切换、背屏移除、系统接口不可用、恢复背屏官方密度时立即结束。 */
     @NonNull
     public Decision onSystemEnd(@NonNull EndReason reason) {
         if (state == State.IDLE) return Decision.none();

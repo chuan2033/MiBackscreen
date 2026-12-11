@@ -131,6 +131,7 @@ public class RearCastPolicyTest {
         assertEquals(Op.PANEL_TO_MAIN, Op.fromExtra(Constants.REAR_CAST_OP_PANEL_TO_MAIN));
         assertEquals(Op.PANEL_EXIT, Op.fromExtra(Constants.REAR_CAST_OP_PANEL_EXIT));
         assertEquals(Op.DENSITY_REFRESH, Op.fromExtra(Constants.REAR_CAST_OP_DENSITY_REFRESH));
+        assertEquals(Op.DISPLAY_RESET, Op.fromExtra(Constants.REAR_CAST_OP_DISPLAY_RESET));
         assertNull(Op.fromExtra("desktop_open"));
         assertNull(Op.fromExtra("back"));
         assertNull(Op.fromExtra(null));
@@ -236,12 +237,16 @@ public class RearCastPolicyTest {
     }
 
     @Test
-    public void densityRefreshAcceptsOnlyModule() {
-        assertTrue(Op.DENSITY_REFRESH.isDesktopOp());
-        assertFalse(Op.DENSITY_REFRESH.isPanelOp());
-        assertTrue(RearCastPolicy.isAllowedSenderFor(Op.DENSITY_REFRESH, Constants.MODULE_PACKAGE));
-        assertFalse(RearCastPolicy.isAllowedSenderFor(Op.DENSITY_REFRESH, Constants.TARGET_PACKAGE));
-        assertFalse(RearCastPolicy.isAllowedSenderFor(Op.DENSITY_REFRESH, null));
+    public void moduleOpsAcceptOnlyModule() {
+        for (Op op : new Op[]{Op.DENSITY_REFRESH, Op.DISPLAY_RESET}) {
+            assertTrue(op.isModuleOp());
+            assertTrue(op.isDesktopOp());
+            assertFalse(op.isPanelOp());
+            assertTrue(RearCastPolicy.isAllowedSenderFor(op, Constants.MODULE_PACKAGE));
+            assertFalse(op + " from rear center", RearCastPolicy.isAllowedSenderFor(op, Constants.TARGET_PACKAGE));
+            assertFalse(RearCastPolicy.isAllowedSenderFor(op, null));
+            assertFalse(RearCastPolicy.isAllowedSenderFor(op, "com.example.evil"));
+        }
     }
 
     @Test

@@ -59,11 +59,18 @@ public final class RearCastPolicy {
         /** 背屏桌面会话：启动、查询与四个控制动作，只接受背屏中心。 */
         PANEL_LAUNCH, PANEL_QUERY, PANEL_BACK, PANEL_HOME, PANEL_TO_MAIN, PANEL_EXIT,
         /** 密度档位同步后刷新会话密度，只接受模块 App。 */
-        DENSITY_REFRESH;
+        DENSITY_REFRESH,
+        /** 恢复背屏官方密度，只接受模块 App。 */
+        DISPLAY_RESET;
 
         /** 背屏桌面会话相关的操作（交给 RearDesktopHost）。 */
         public boolean isDesktopOp() {
-            return isPanelOp() || this == DENSITY_REFRESH;
+            return isPanelOp() || isModuleOp();
+        }
+
+        /** 只接受模块 App 发起的操作。 */
+        public boolean isModuleOp() {
+            return this == DENSITY_REFRESH || this == DISPLAY_RESET;
         }
 
         public boolean isPanelOp() {
@@ -107,6 +114,8 @@ public final class RearCastPolicy {
                     return PANEL_EXIT;
                 case Constants.REAR_CAST_OP_DENSITY_REFRESH:
                     return DENSITY_REFRESH;
+                case Constants.REAR_CAST_OP_DISPLAY_RESET:
+                    return DISPLAY_RESET;
                 default:
                     return null;
             }
@@ -211,11 +220,11 @@ public final class RearCastPolicy {
 
     /**
      * 操作级来源：常规投放沿用通道规则；面板会话的启动、查询和控制只接受背屏中心；
-     * 密度刷新只接受模块 App。
+     * 密度刷新与恢复官方密度只接受模块 App。
      */
     public static boolean isAllowedSenderFor(@NonNull Op op, @Nullable String packageName) {
         if (op.isPanelOp()) return Constants.TARGET_PACKAGE.equals(packageName);
-        if (op == Op.DENSITY_REFRESH) return Constants.MODULE_PACKAGE.equals(packageName);
+        if (op.isModuleOp()) return Constants.MODULE_PACKAGE.equals(packageName);
         return isAllowedSender(packageName);
     }
 

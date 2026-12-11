@@ -75,6 +75,8 @@ final class RearDesktopHost {
     private static final long FALLBACK_POLL_MS = 1_500L;
     /** 背屏唤醒请求后等这么久再核对暂停中的投放，等显示组切到 Awake。 */
     private static final long REAR_WAKE_CHECK_DELAY_MS = 400L;
+    /** 恢复官方密度时结束背屏中心进程后，等这么久再打开背屏首页。 */
+    private static final long REAR_HOME_RESTART_DELAY_MS = 800L;
     /**
      * 已调研的 ROM（18 Pro Max OS4.0.31.0）在锁屏时只按 SECONDARY_DISPLAY_WHITE_PACKAGE 放行背屏启动，
      * 背屏中心的人脸认证只服务于它自己的界面流程，没有针对单次应用启动的授权接口。
@@ -366,6 +368,8 @@ final class RearDesktopHost {
                     return control(op, intent.getIntExtra(Constants.EXTRA_REAR_DESKTOP_SESSION_ID, 0), sender);
                 case DENSITY_REFRESH:
                     return refreshDensity(sender);
+                case DISPLAY_RESET:
+                    return resetDisplay();
                 default:
                     return RearCastHost.Reply.of(Constants.REAR_CAST_RESULT_BAD_REQUEST);
             }
@@ -676,6 +680,91 @@ final class RearDesktopHost {
         }
         applyDensityRefresh();
         return RearCastHost.Reply.of(Constants.REAR_CAST_RESULT_DONE);
+    }
+
+    /**
+     * 模块 App 请求恢复背屏官方密度，依次执行：
+     * <ol>
+     *   <li>结束会话与投放，按恢复记录还原密度与方向；</li>
+     *   <li>清除背屏的强制密度，背屏回到出厂密度。背屏（非默认屏）的密度按屏保存、与用户无关，清一次对所有用户生效，
+     *       用 {@code wm density} 手动设过的值也一起清掉；然后删除恢复记录；</li>
+     *   <li>会话与投放的应用移出背屏：会话打开的任务结束，其它任务移回主屏。先恢复密度再移动，原因同拉回主屏；</li>
+     *   <li>结束背屏中心进程并重新打开背屏首页：背屏中心只在进程启动时读取一次摄像头区域，重启后重新读取。</li>
+     * </ol>
+     */
+    @NonNull
+    private static RearCastHost.Reply resetDisplay() {
+        Context system = context;
+        if (system == null) return RearCastHost.Reply.of(Constants.REAR_CAST_RESULT_NOT_HANDLED);
+        boolean hadSession = SESSION.state() != RearDesktopSession.State.IDLE;
+        int sessionTask = hadSession ? SESSION.taskId() : RearCastPolicy.UNKNOWN;
+        boolean sessionOwned = hadSession && SESSION.taskOwned();
+        int castTask = castActive ? castTaskId : RearCastPolicy.UNKNOWN;
+        endCast("display reset");
+        apply(SESSION.onSystemEnd(EndReason.DISPLAY_RESET));
+        restoreDisplay("display reset");
+
+        int userId = SystemApi.currentUserId();
+        if (userId < 0) userId = 0;
+        boolean cleared;
+        try {
+            setDensity(windowManager(), RearDesktopPolicy.NO_FORCED_DENSITY, userId);
+            cleared = true;
+        } catch (Throwable error) {
+            cleared = false;
+            log(Log.WARN, "display reset: clear density failed", error);
+        }
+        try {
+            ContentResolver resolver = system.getContentResolver();
+            String left = Settings.Global.getString(resolver, Constants.SETTING_REAR_DESKTOP_RESTORE);
+            if (left != null) {
+                Settings.Global.putString(resolver, Constants.SETTING_REAR_DESKTOP_RESTORE, null);
+                log(Log.INFO, "display reset: restore record dropped " + left, null);
+            }
+        } catch (Throwable error) {
+            log(Log.WARN, "display reset: restore record not cleared", error);
+        }
+
+        moveOffRear(sessionTask, sessionOwned);
+        moveOffRear(castTask, false);
+
+        int killed = 0;
+        try {
+            killed = SystemApi.killPackageProcesses(system, Constants.TARGET_PACKAGE);
+        } catch (Throwable error) {
+            log(Log.WARN, "display reset: restart rear center failed", error);
+        }
+        int homeUser = userId;
+        Handler thread = handler;
+        if (thread != null) thread.postDelayed(() -> showRearHome(homeUser), REAR_HOME_RESTART_DELAY_MS);
+        log(Log.INFO, "display reset: density cleared=" + cleared + " session=" + hadSession
+                + " sessionTask=" + sessionTask + " castTask=" + castTask
+                + " rear center processes killed=" + killed, null);
+        return RearCastHost.Reply.of(cleared ? Constants.REAR_CAST_RESULT_DONE
+                : Constants.REAR_CAST_RESULT_API_UNAVAILABLE);
+    }
+
+    /** 把任务移出背屏：会话打开的任务结束，其它任务移回主屏。任务已不在背屏时不处理。 */
+    private static void moveOffRear(int taskId, boolean owned) {
+        if (taskId < 0) return;
+        String missing = SystemApi.resolveTaskApi();
+        if (missing != null) {
+            log(Log.WARN, "display reset: " + missing, null);
+            return;
+        }
+        try {
+            if (!RearCastPolicy.containsTask(SystemApi.readRootTasks(Constants.SYSTEM_SECONDARY_DISPLAY_ID), taskId)) {
+                return;
+            }
+            if (owned && SystemApi.removeTask(taskId)) {
+                log(Log.INFO, "display reset: removed task " + taskId, null);
+                return;
+            }
+            SystemApi.moveRootTask(taskId, Constants.SYSTEM_MAIN_DISPLAY_ID);
+            log(Log.INFO, "display reset: moved task " + taskId + " to main", null);
+        } catch (Throwable error) {
+            log(Log.WARN, "display reset: task " + taskId + " not moved off rear", error);
+        }
     }
 
     // ---- 任务核对 ----
