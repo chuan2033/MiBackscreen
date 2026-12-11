@@ -7,7 +7,6 @@ import android.util.Log
 import hook.HyperBackscreen.BuildConfig
 import hook.HyperBackscreen.bridge.PrefsBridge
 import hook.HyperBackscreen.ui.aegis.AegisEndpoint
-import hook.HyperBackscreen.ui.util.openUrl
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -20,13 +19,18 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 
-/** 一个版本的更新说明：Markdown 原文（有的话优先用它排版）、净化后的 HTML、纯文本摘要。 */
+/**
+ * 一个版本的更新说明：Markdown 原文（有的话优先用它排版）、净化后的 HTML、纯文本摘要，
+ * 以及这个版本自己的标题与更新类型（`optional` / `recommended` / `force`）。
+ */
 @Serializable
 data class ReleaseNotes(
     val versionName: String,
     val markdown: String,
     val html: String,
     val summary: String,
+    val title: String = "",
+    val updateType: String = "",
 )
 
 /**
@@ -44,9 +48,17 @@ data class UpdateInfo(
     val changelog: List<ReleaseNotes> = emptyList(),
     /** 强制更新：弹窗不能关闭。 */
     val force: Boolean = false,
+    /** 这次跨越的版本里最重的一档更新类型，原样保存服务端取值。 */
+    val updateType: String = "",
     val downloadUrl: String = "",
     val assetId: Long = 0L,
-)
+    /** 安装包字节数，服务端没给时为 0。 */
+    val fileSize: Long = 0L,
+    /** 安装包 SHA-256（十六进制），服务端没给时为空，下载后不做校验。 */
+    val sha256: String = "",
+) {
+    val type: UpdateType get() = UpdateType.of(updateType)
+}
 
 /**
  * 版本历史的读取结果。[failed] 表示这次没拿到数据且也没有可用的旧缓存，
@@ -250,21 +262,18 @@ object UpdateChecker {
         }
     }
 
-    /**
-     * 用浏览器打开安装包地址。打开成功后上报一次「开始下载」，并记下这个版本，
-     * 新版本首次启动时据此上报「已安装」。
-     */
-    fun openDownload(context: Context, info: UpdateInfo): Boolean {
-        if (info.downloadUrl.isBlank()) return false
-        if (!openUrl(context, info.downloadUrl)) return false
-        val app = context.applicationContext
-        PrefsBridge.writeAegisPendingInstall(app, info.versionCode, info.releaseId, info.assetId)
-        report(app, info.releaseId, EVENT_DOWNLOADED, info.assetId)
-        return true
+    /** 应用内开始下载安装包时上报一次「开始下载」。 */
+    fun reportDownloadStarted(context: Context, info: UpdateInfo) {
+        report(context.applicationContext, info.releaseId, EVENT_DOWNLOADED, info.assetId)
+    }
+
+    /** 把安装包交给系统安装器时记下这个版本，新版本首次启动时据此上报「已安装」。 */
+    fun recordPendingInstall(context: Context, info: UpdateInfo) {
+        PrefsBridge.writeAegisPendingInstall(context.applicationContext, info.versionCode, info.releaseId, info.assetId)
     }
 
     /**
-     * 启动时调用：上次从这里下载的版本现在已经装上，上报一次「已安装」。
+     * 启动时调用：上次从这里安装的版本现在已经装上，上报一次「已安装」并清掉缓存的安装包。
      * 同一设备同一天同一事件服务端只计一次。
      */
     fun reportInstalledIfUpdated(context: Context) {
@@ -273,6 +282,7 @@ object UpdateChecker {
         val versionCode = pending[0]
         if (BuildConfig.VERSION_CODE.toLong() < versionCode) return
         PrefsBridge.clearAegisPendingInstall(app)
+        UpdateDownloader.clear(app)
         if (BuildConfig.VERSION_CODE.toLong() == versionCode) {
             report(app, pending[1], EVENT_INSTALLED, pending[2])
         }
@@ -305,13 +315,17 @@ object UpdateChecker {
     private fun ReleaseCheck.toUpdateInfo(release: ReleaseView): UpdateInfo {
         val asset = asset ?: release.assets.firstOrNull()
         val crossed = changelog.map {
-            ReleaseNotes(it.version, it.notesMarkdown, it.notes, it.summary)
+            ReleaseNotes(it.version, it.notesMarkdown, it.notes, it.summary, it.title, it.updateType)
         }
+        val type = updateType.ifBlank { release.updateType }
         return release.toUpdateInfo().copy(
             changelog = crossed.ifEmpty { listOf(release.notesOf()) },
-            force = updateType.equals("force", ignoreCase = true),
+            force = UpdateType.of(type) == UpdateType.FORCE,
+            updateType = type,
             downloadUrl = asset?.downloadUrl.orEmpty(),
             assetId = asset?.id ?: 0L,
+            fileSize = asset?.fileSize ?: 0L,
+            sha256 = asset?.sha256.orEmpty(),
         )
     }
 
@@ -322,11 +336,14 @@ object UpdateChecker {
         title = title,
         publishedAt = publishedAt,
         notes = notesOf(),
+        updateType = updateType,
         downloadUrl = assets.firstOrNull()?.downloadUrl.orEmpty(),
         assetId = assets.firstOrNull()?.id ?: 0L,
+        fileSize = assets.firstOrNull()?.fileSize ?: 0L,
+        sha256 = assets.firstOrNull()?.sha256.orEmpty(),
     )
 
-    private fun ReleaseView.notesOf() = ReleaseNotes(version, notesMarkdown, notes, summary)
+    private fun ReleaseView.notesOf() = ReleaseNotes(version, notesMarkdown, notes, summary, title, updateType)
 
     private const val TAG = "Farside"
 }

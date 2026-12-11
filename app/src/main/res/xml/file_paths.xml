@@ -3,4 +3,7 @@
     <cache-path
         name="feedback"
         path="feedback/" />
+    <cache-path
+        name="updates"
+        path="updates/" />
 </paths>

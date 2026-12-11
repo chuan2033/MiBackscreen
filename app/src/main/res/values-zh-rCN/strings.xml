@@ -190,6 +190,34 @@
     <string name="update_available_title">检测到新版本</string>
     <string name="update_download">下载</string>
     <string name="update_cancel">取消</string>
+    <string name="update_install">安装</string>
+    <string name="update_version_label">版本 %1$s</string>
+    <string name="update_type_recommended">推荐更新</string>
+    <string name="update_type_force">强制更新</string>
+    <plurals name="update_changelog_count">
+        <item quantity="other">包含 %d 个版本的更新</item>
+    </plurals>
+    <string name="update_notes_empty">此版本未提供更新说明</string>
+    <string name="update_time_just_now">刚刚</string>
+    <plurals name="update_time_minutes">
+        <item quantity="other">%d 分钟前</item>
+    </plurals>
+    <plurals name="update_time_hours">
+        <item quantity="other">%d 小时前</item>
+    </plurals>
+    <plurals name="update_time_days">
+        <item quantity="other">%d 天前</item>
+    </plurals>
+    <string name="update_downloading">正在下载</string>
+    <string name="update_downloading_percent">正在下载 %1$d%%</string>
+    <string name="update_download_progress_size">%1$s / %2$s</string>
+    <string name="update_ready">已下载完成</string>
+    <string name="update_download_failed_network">下载失败，请检查网络后重试</string>
+    <string name="update_download_failed_http">下载失败（HTTP %1$d）</string>
+    <string name="update_download_failed_checksum">安装包校验失败，请重新下载</string>
+    <string name="update_download_failed_no_url">服务器没有提供这台设备可用的安装包</string>
+    <string name="update_install_failed">无法打开系统安装器</string>
+    <string name="update_install_permission">请允许 Farside 安装未知应用，返回后会继续安装</string>
     <string name="config_disable_rear_cover_title">禁用背屏保护提示</string>
     <string name="config_disable_double_tap_wake_title">双击亮屏黑名单</string>
     <string name="app_picker_title">双击亮屏黑名单</string>

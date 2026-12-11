@@ -82,7 +82,6 @@ internal fun AppUpdatePage(
     // 最近一次检查失败（断网 / 接口限流）：单独提示，不能混成「已是最新」。
     var checkFailed by remember { mutableStateOf(UpdateChecker.lastCheckFailed) }
     var showUpdateDialog by remember { mutableStateOf(false) }
-    var downloadFailed by remember { mutableStateOf(false) }
 
 
     fun checkNow() {
@@ -123,10 +122,7 @@ internal fun AppUpdatePage(
                 checkFailed = checkFailed,
                 lastCheckedAt = lastCheckedAt,
                 onCheck = ::checkNow,
-                onViewUpdate = {
-                    downloadFailed = false
-                    showUpdateDialog = true
-                }
+                onViewUpdate = { showUpdateDialog = true }
             )
         }
         item {
@@ -161,14 +157,7 @@ internal fun AppUpdatePage(
 
     UpdateDialog(
         update = if (showUpdateDialog) knownUpdate else null,
-        downloadFailed = downloadFailed,
-        onDownload = {
-            knownUpdate?.let {
-                downloadFailed = !UpdateChecker.openDownload(context, it)
-                if (!downloadFailed && !it.force) showUpdateDialog = false
-            }
-        },
-        onDismiss = { showUpdateDialog = false; downloadFailed = false }
+        onDismiss = { showUpdateDialog = false }
     )
 }
 

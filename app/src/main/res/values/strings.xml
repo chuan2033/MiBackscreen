@@ -191,6 +191,38 @@
     <string name="update_available_title">Update available</string>
     <string name="update_download">Download</string>
     <string name="update_cancel">Cancel</string>
+    <string name="update_install">Install</string>
+    <string name="update_version_label">Version %1$s</string>
+    <string name="update_type_recommended">Recommended</string>
+    <string name="update_type_force">Required</string>
+    <plurals name="update_changelog_count">
+        <item quantity="one">Includes %d version</item>
+        <item quantity="other">Includes %d versions</item>
+    </plurals>
+    <string name="update_notes_empty">No release notes for this version</string>
+    <string name="update_time_just_now">Just now</string>
+    <plurals name="update_time_minutes">
+        <item quantity="one">%d minute ago</item>
+        <item quantity="other">%d minutes ago</item>
+    </plurals>
+    <plurals name="update_time_hours">
+        <item quantity="one">%d hour ago</item>
+        <item quantity="other">%d hours ago</item>
+    </plurals>
+    <plurals name="update_time_days">
+        <item quantity="one">%d day ago</item>
+        <item quantity="other">%d days ago</item>
+    </plurals>
+    <string name="update_downloading">Downloading</string>
+    <string name="update_downloading_percent">Downloading %1$d%%</string>
+    <string name="update_download_progress_size">%1$s / %2$s</string>
+    <string name="update_ready">Download complete</string>
+    <string name="update_download_failed_network">Download failed. Check your network and try again.</string>
+    <string name="update_download_failed_http">Download failed (HTTP %1$d)</string>
+    <string name="update_download_failed_checksum">The package failed verification. Download it again.</string>
+    <string name="update_download_failed_no_url">The server has no package for this device</string>
+    <string name="update_install_failed">Couldn\'t open the system installer</string>
+    <string name="update_install_permission">Allow Farside to install unknown apps. Installation continues when you return.</string>
     <string name="config_disable_rear_cover_title">Disable rear screen cover prompt</string>
     <string name="config_disable_double_tap_wake_title">Double-tap wake blocklist</string>
     <string name="app_picker_title">Double-tap wake blocklist</string>

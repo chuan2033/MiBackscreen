@@ -215,7 +215,6 @@ internal fun RearScreenApp() {
         mutableStateOf(PrefsBridge.readCheckUpdates(context))
     }
     var pendingUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
-    var downloadFailed by remember { mutableStateOf(false) }
     var disableRearScreenCover by remember { mutableStateOf(initialPrefs.disableRearScreenCover) }
     // 主题相关设置（颜色模式、Monet 强调色、页面缩放等）集中在 ThemeState，主题页直接读写它。
     val themeState = remember { ThemeState(context) }
@@ -922,15 +921,7 @@ internal fun RearScreenApp() {
         }
         UpdateDialog(
             update = pendingUpdate,
-            downloadFailed = downloadFailed,
-            onDownload = {
-                pendingUpdate?.let {
-                    downloadFailed = !UpdateChecker.openDownload(context, it)
-                    // 强制更新打开下载后弹窗仍留着：没装上新版之前不能继续用。
-                    if (!downloadFailed && !it.force) pendingUpdate = null
-                }
-            },
-            onDismiss = { pendingUpdate = null; downloadFailed = false }
+            onDismiss = { pendingUpdate = null }
         )
 
         NoticeLaunchDialog(
