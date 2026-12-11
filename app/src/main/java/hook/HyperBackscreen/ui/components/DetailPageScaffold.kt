@@ -80,10 +80,7 @@ internal fun DetailPageScaffold(
     val isContentScrolled by rememberContentScrolled(scrollBehavior, listState)
     val surfaceColor = MiuixTheme.colorScheme.surface
     // 顶栏采样列表内容，顶栏本身处于采样范围之外。
-    val backdrop = rememberLayerBackdrop {
-        drawRect(surfaceColor)
-        drawContent()
-    }
+    val backdrop = rememberLayerBackdrop(backgroundColor = surfaceColor)
 
     val overlayHost = remember { OverlayHost() }
     Box(modifier = modifier.fillMaxSize().onPlaced { overlayHost.coordinates = it }) {

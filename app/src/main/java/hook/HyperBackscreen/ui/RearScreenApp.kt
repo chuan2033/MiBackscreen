@@ -525,10 +525,7 @@ internal fun RearScreenApp() {
       // 根 Scaffold：所有覆盖层弹窗 / 玻璃下拉都挂到这里的全屏宿主上（在下面的采样层之外，不会采样成环）。
       // 透明底、不吃 inset，对页面布局没有影响。根 backdrop 记录整个导航内容，玻璃弹窗和下拉从这里取模糊。
       val rootSurface = MiuixTheme.colorScheme.surface
-      val rootBackdrop = rememberLayerBackdrop {
-          drawRect(rootSurface)
-          drawContent()
-      }
+      val rootBackdrop = rememberLayerBackdrop(backgroundColor = rootSurface)
       Scaffold(
           containerColor = androidx.compose.ui.graphics.Color.Transparent,
           contentWindowInsets = WindowInsets(0, 0, 0, 0)
