@@ -5,7 +5,9 @@ Farside 附加模块的打包工程，产出 zip 模块包（支持 **KernelSU �
 位于主仓的 `ksu-module/` 目录下，**源码与工具脚本受 git 管理**；二进制产物与逆向材料（`analysis/`、`rom_assets/`、`archive/`、`out/*.zip`、`out/*.apk`、`out/screenshots/`）被 `.gitignore` 排除，只留在本地，交付走 GitHub Release 附件。下文路径都相对主仓根目录。
 
 模块 id `mibackscreen_18_personalization`（**不改**，改名会断升级链），显示名「Farside 背屏附加资源」。源码目录名 `farside_18_personalization` 不进模块包，与 id 无关。
-版本以 `ksu-module/packaging/farside_18_personalization/module.prop` 的 `version` / `versionCode` 为准（当前是 `1.5` / `20`），输出名规则 `Farside_v<version>.zip`。
+版本以 `ksu-module/packaging/farside_18_personalization/module.prop` 的 `version` / `versionCode` 为准（当前是 `1.6` / `21`），输出名规则 `Farside_v<version>.zip`。
+
+小米 17 Pro Max 从 OS4.0.10.0 内测起系统自带 18 Pro 系列背屏功能和这些资源，这类系统上不需要安装本模块；更早的系统继续用它补充资源。模块停留在 `1.6`。
 
 ## 目录
 
