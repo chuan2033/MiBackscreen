@@ -171,7 +171,7 @@
     <string name="config_check_updates_title">自动检测更新</string>
     <string name="config_check_updates_summary_on">启动时自动检查是否有新版本</string>
     <string name="config_check_updates_summary_off">已关闭自动检查</string>
-    <string name="about_update_title">应用更新</string>
+    <string name="about_update_title">更新</string>
     <string name="about_update_status_latest">已是最新版本</string>
     <string name="about_update_status_available">检测到新版本</string>
     <string name="about_update_status_checking">正在检查更新</string>

@@ -89,7 +89,7 @@ internal fun AboutPage(
         )
     }
 
-    // 项目地址和应用更新都是「这个模块本身」的信息，放进同一张卡，不再单独占一块。
+    // 项目地址和更新都是「这个模块本身」的信息，放进同一张卡，不再单独占一块。
     SectionTitle(text = stringResource(R.string.about_module_title))
     CardBlock(pressFeedbackType = PressFeedbackType.None) {
         AboutArrowPreference(
@@ -163,7 +163,7 @@ private fun AboutHeader(onVersionClick: () -> Unit) {
             style = MiuixTheme.textStyles.title1
         )
         Spacer(modifier = Modifier.height(HomeUiTokens.AboutVersionSpacing))
-        // 版本号是纯文字，没有底色和箭头；点它仍然直接进「应用更新」。
+        // 版本号是纯文字，没有底色和箭头；点它仍然直接进「更新」页。
         Text(
             text = stringResource(R.string.about_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
             modifier = Modifier

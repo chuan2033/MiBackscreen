@@ -54,7 +54,7 @@ import top.yukonga.miuix.kmp.utils.PressFeedbackType
 private const val LAST_CHECKED_KEY = "last_update_check_at"
 
 /**
- * 「应用更新」二级页：检查更新、自动检测开关、当前版本。
+ * 「更新」二级页：检查更新、自动检测开关、当前版本。
  *
  * 检查本身复用 [UpdateChecker]（按服务端建议的间隔节流），检测到新版时弹 [UpdateDialog]。
  */

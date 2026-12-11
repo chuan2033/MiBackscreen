@@ -172,7 +172,7 @@
     <string name="config_check_updates_title">Auto check for updates</string>
     <string name="config_check_updates_summary_on">Automatically check for updates on launch</string>
     <string name="config_check_updates_summary_off">Automatic update check disabled</string>
-    <string name="about_update_title">App Update</string>
+    <string name="about_update_title">Updates</string>
     <string name="about_update_status_latest">Already up to date</string>
     <string name="about_update_status_available">Update available</string>
     <string name="about_update_status_checking">Checking for updates</string>
