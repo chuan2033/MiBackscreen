@@ -14,21 +14,20 @@ import androidx.annotation.Nullable;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.function.Supplier;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import hook.HyperBackscreen.common.Constants;
+import hook.HyperBackscreen.hook.target.LauncherEntryFields;
 import hook.HyperBackscreen.panel.SwipePanelHost;
 /**
  * 背屏上滑面板里的 Farside 官方应用卡。
  *
- * 面板条目是 {@code e2.a}：{@code a}=名称、{@code c}=多语言名称表、{@code e}=图标路径、
- * {@code g}/{@code h}=明暗预览图、{@code l}=bindApp、{@code k}=appCardType、{@code m}=Intent，
- * 由 {@code e2.k} 单例持有。模块把固定 {@code resId} 写入 {@code appInfo.json}，点击时由
- * {@code e2.l.onClick} Hook 接回现有快捷面板。
+ * 面板条目是背屏中心的 LauncherAppInfo，由应用卡列表管理器单例持有（两者都按特征定位，
+ * 字段见 {@link LauncherEntryFields}）。模块把固定 {@code resId} 写入 {@code appInfo.json}，
+ * 点击时由卡片点击处理的 Hook 接回现有快捷面板。
  */
 public final class PanelAppCard {
     private PanelAppCard() {
@@ -36,20 +35,16 @@ public final class PanelAppCard {
 
     /** 该条目是不是模块自己的（优先按固定 resId，兼容 bindApp）。 */
     public static boolean isModuleEntry(@NonNull ClassLoader classLoader, @Nullable Object entry) {
+        if (entry == null) return false;
         try {
-            return isModuleEntry(entry, loadClass(classLoader, Constants.SUBSCREEN_LAUNCHER_ENTRY_CLASS));
+            LauncherEntryFields fields = LauncherEntryFields.forHost(classLoader);
+            if (fields == null || !fields.getResId().getDeclaringClass().isInstance(entry)) return false;
+            if (Constants.MODULE_PANEL_CARD_RES_ID.equals(fields.getResId().get(entry))) return true;
+            return Constants.MODULE_PACKAGE.equals(fields.getBindApp().get(entry));
         } catch (Throwable e) {
             Log.w(Constants.LOG_TAG, "Module panel entry check failed", e);
             return false;
         }
-    }
-
-    private static boolean isModuleEntry(@Nullable Object element, @NonNull Class<?> entryClass) {
-        if (!entryClass.isInstance(element)) return false;
-        Object resId = readField(element, Constants.SUBSCREEN_LAUNCHER_ENTRY_RES_ID_FIELD);
-        if (Constants.MODULE_PANEL_CARD_RES_ID.equals(resId)) return true;
-        return Constants.MODULE_PACKAGE.equals(readField(element,
-                Constants.SUBSCREEN_LAUNCHER_ENTRY_BIND_APP_FIELD));
     }
 
     public static boolean isModuleCardInfo(@NonNull org.json.JSONObject item) {
@@ -488,17 +483,5 @@ public final class PanelAppCard {
         return classLoader != null
                 ? Class.forName(name, false, classLoader)
                 : Class.forName(name);
-    }
-
-    @Nullable
-    private static Object readField(@Nullable Object target, @NonNull String name) {
-        if (target == null) return null;
-        try {
-            Field field = target.getClass().getDeclaredField(name);
-            field.setAccessible(true);
-            return field.get(target);
-        } catch (Throwable e) {
-            return null;
-        }
     }
 }

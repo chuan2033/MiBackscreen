@@ -6,8 +6,6 @@ import static hook.HyperBackscreen.hook.util.HookReflection.callMethodQuietly;
 import static hook.HyperBackscreen.hook.util.HookReflection.defaultReturnFor;
 import static hook.HyperBackscreen.hook.util.HookReflection.findClass;
 import static hook.HyperBackscreen.hook.util.HookReflection.findDeclaredMethod;
-import static hook.HyperBackscreen.hook.util.HookReflection.findDeclaredMethodWithFirstParam;
-import static hook.HyperBackscreen.hook.util.HookReflection.findFirstDeclaredMethod;
 import static hook.HyperBackscreen.hook.util.HookReflection.getFieldValue;
 import static hook.HyperBackscreen.hook.util.HookReflection.getStaticFieldValueByType;
 import static hook.HyperBackscreen.hook.util.HookReflection.isEmpty;
@@ -33,6 +31,7 @@ import androidx.annotation.Nullable;
 
 import java.io.File;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -52,10 +51,14 @@ import org.json.JSONObject;
 
 import hook.HyperBackscreen.bridge.PrefsBridge;
 import hook.HyperBackscreen.common.Constants;
+import hook.HyperBackscreen.common.NativeRearFeatures;
 import hook.HyperBackscreen.panel.RearDesktopPanel;
 import hook.HyperBackscreen.panel.SwipePanelHost;
 import hook.HyperBackscreen.batteryring.BatteryRingHost;
+import hook.HyperBackscreen.hook.target.LauncherEntryFields;
+import hook.HyperBackscreen.hook.target.MainPanelMembers;
 import hook.HyperBackscreen.hook.target.MusicWhitelistShape;
+import hook.HyperBackscreen.hook.target.SubScreenMembers;
 import hook.HyperBackscreen.hook.target.SubScreenTargets;
 import hook.HyperBackscreen.hook.target.TargetMembers;
 import hook.HyperBackscreen.hook.target.TargetResolver;
@@ -96,89 +99,58 @@ public final class SubScreenCenterHooks {
     /** insertAppWidget 交易期间置位，供应用卡列表 getter 判断是否需要封顶 size。 */
     private static final ThreadLocal<Boolean> APP_CARD_INSERT_ACTIVE = new ThreadLocal<>();
 
+    /** 背屏桌面每个触摸事件的旁观者（背屏小部件的轻点识别）；只观察，不改变分发。 */
+    @Nullable private volatile Consumer<MotionEvent> launcherTouchObserver;
+
     public SubScreenCenterHooks(@NonNull ModuleMain module, @NonNull SubscreenAppIndex appIndex) {
         this.module = module;
         this.appIndex = appIndex;
     }
 
+    public void setLauncherTouchObserver(@Nullable Consumer<MotionEvent> observer) {
+        launcherTouchObserver = observer;
+    }
+
+    /** 长按进入编辑模式：门控返回 false，触摸与触发直接吞掉。 */
     public void installLongPressHooks(@NonNull ClassLoader classLoader) {
-        Class<?> gestureClass = findLongPressGestureClass(classLoader);
-        if (gestureClass != null) {
-            hookLongPressMethod(gestureClass, Constants.HOOK_METHOD_GATE_NEW, new Class[]{MotionEvent.class}, false);
-            hookLongPressMethod(gestureClass, Constants.HOOK_METHOD_LONG_PRESS_TOUCH_NEW, new Class[]{MotionEvent.class}, null);
-            hookLongPressMethod(gestureClass, Constants.HOOK_METHOD_RUN, new Class[]{}, null);
-            module.log(Log.INFO, Constants.LOG_TAG,
-                    "Long press hook target resolved: " + gestureClass.getName());
+        Class<?> gestureClass = TargetResolver.resolveClass(classLoader, SubScreenTargets.LONG_PRESS);
+        SubScreenMembers.LongPress members = gestureClass == null ? null : SubScreenMembers.longPress(gestureClass);
+        if (members == null) {
+            module.log(Log.WARN, Constants.LOG_TAG, "Long press hook target missing");
+            return;
         }
-
-        Class<?> legacyGestureClass = findClass(Constants.HOOK_CLASS, classLoader);
-        // 旧版类名同样会被让给无关类：只有「门控方法返回 boolean + 无参 run()」都对得上才挂。
-        if (legacyGestureClass != null && !isLegacyLongPressGestureClass(legacyGestureClass)) {
-            module.log(Log.WARN, Constants.LOG_TAG,
-                    "Legacy long press class shape mismatch, skipped: " + legacyGestureClass.getName());
-            legacyGestureClass = null;
-        }
-        if (legacyGestureClass != null && legacyGestureClass != gestureClass) {
-            hookLongPressMethod(legacyGestureClass, Constants.HOOK_METHOD_GATE, new Class[]{MotionEvent.class}, false);
-            hookLongPressMethod(legacyGestureClass, Constants.HOOK_METHOD_RUN, new Class[]{}, null);
-        }
-
-        if (gestureClass == null && legacyGestureClass == null) {
-            module.log(Log.WARN, Constants.LOG_TAG,
-                    "Long press hook targets missing: "
-                            + Constants.HOOK_CLASS_LONG_PRESS_18PRO + ", "
-                            + Constants.HOOK_CLASS_LONG_PRESS_OS4 + ", "
-                            + Constants.HOOK_CLASS_LONG_PRESS_NEW + ", "
-                            + Constants.HOOK_CLASS);
-        }
-    }
-
-    private static boolean isLegacyLongPressGestureClass(@NonNull Class<?> candidate) {
-        Method gate = findDeclaredMethod(candidate, Constants.HOOK_METHOD_GATE, MotionEvent.class);
-        Method run = findDeclaredMethod(candidate, Constants.HOOK_METHOD_RUN);
-        return gate != null && gate.getReturnType() == boolean.class
-                && run != null && run.getReturnType() == void.class;
-    }
-
-    /**
-     * 长按手势类的混淆名逐版本重排（Z1.v → k2.s → U1.C）。只按名字取类，会在名字被
-     * 让给别的类时静默装到错误目标上，所以逐个候选校验三个 hook 方法是否齐全。
-     */
-    @Nullable
-    private static Class<?> findLongPressGestureClass(@NonNull ClassLoader classLoader) {
-        String[] classNames = {
-                Constants.HOOK_CLASS_LONG_PRESS_18PRO,
-                Constants.HOOK_CLASS_LONG_PRESS_OS4,
-                Constants.HOOK_CLASS_LONG_PRESS_NEW
-        };
-        for (String className : classNames) {
-            Class<?> candidate = findClass(className, classLoader);
-            if (candidate == null) continue;
-            if (findDeclaredMethod(candidate, Constants.HOOK_METHOD_GATE_NEW, MotionEvent.class) == null) continue;
-            if (findDeclaredMethod(candidate, Constants.HOOK_METHOD_LONG_PRESS_TOUCH_NEW, MotionEvent.class) == null) continue;
-            if (findDeclaredMethod(candidate, Constants.HOOK_METHOD_RUN) == null) continue;
-            return candidate;
-        }
-        return null;
+        hookLongPressMethod(members.getGate(), false);
+        hookLongPressMethod(members.getTouch(), null);
+        hookLongPressMethod(members.getRun(), null);
+        module.log(Log.INFO, Constants.LOG_TAG, "Long press hook target resolved: " + gestureClass.getName());
     }
 
     public void installSubscreenAppWidgetGateHooks(@NonNull ClassLoader classLoader) {
+        boolean native18Pro = NativeRearFeatures.isNative();
+        // 手势预检同时负责快捷面板显示时拦住宿主手势，无论系统是否原生支持都要装。
+        hookSubscreenLauncherPanelGesture(classLoader, !native18Pro);
+        // 应用卡功能开关、引导与 Secure 设置都属于 18 Pro 系列背屏功能的解锁：系统已原生支持时不装。
+        if (native18Pro) return;
+
         Class<?> deviceConfigClass = TargetResolver.resolveClass(classLoader, SubScreenTargets.DEVICE_CONFIG);
-        if (deviceConfigClass != null) {
-            module.hookBooleanTrueIfPresent(
-                    deviceConfigClass,
-                    Constants.SUBSCREEN_DEVICE_CONFIG_CLASS,
-                    Constants.SUBSCREEN_DEVICE_CONFIG_APP_WIDGET_METHOD);
+        Method appWidgetEnabled = deviceConfigClass == null ? null
+                : TargetResolver.resolveMethod(classLoader, SubScreenTargets.deviceConfigAppWidget(deviceConfigClass.getName()));
+        if (appWidgetEnabled != null) {
+            module.hookMethodIfPresent(
+                    appWidgetEnabled,
+                    deviceConfigClass.getName() + "#" + appWidgetEnabled.getName(),
+                    chain -> PrefsBridge.shouldEnable18ProFeatures(module) ? true : chain.proceed()
+            );
+        } else {
+            module.log(Log.DEBUG, Constants.LOG_TAG, "App widget device config target missing");
         }
 
         Class<?> guideSettingsClass = TargetResolver.resolveClass(classLoader, SubScreenTargets.GUIDE_SETTINGS);
-        if (guideSettingsClass != null) {
+        Method guideHidden = guideSettingsClass == null ? null : SubScreenMembers.guideHidden(guideSettingsClass);
+        if (guideHidden != null) {
             module.hookMethodIfPresent(
-                    guideSettingsClass,
-                    Constants.SUBSCREEN_GUIDE_HIDDEN_METHOD,
-                    new Class[]{String.class},
-                    Constants.SUBSCREEN_GUIDE_SETTINGS_CLASS + "#"
-                            + Constants.SUBSCREEN_GUIDE_HIDDEN_METHOD,
+                    guideHidden,
+                    guideSettingsClass.getName() + "#" + guideHidden.getName(),
                     chain -> {
                         Object key = chain.getArgs().isEmpty() ? null : chain.getArgs().get(0);
                         if (Constants.SUBSCREEN_APP_CARD_GUIDE_KEY.equals(key)
@@ -189,13 +161,10 @@ public final class SubScreenCenterHooks {
                     }
             );
         } else {
-            module.log(Log.DEBUG, Constants.LOG_TAG,
-                    "App widget guide hook target missing: "
-                            + Constants.SUBSCREEN_GUIDE_SETTINGS_CLASS);
+            module.log(Log.DEBUG, Constants.LOG_TAG, "App widget guide hook target missing");
         }
 
         hookSubscreenAppWidgetSecureSetting();
-        hookSubscreenLauncherPanelGesture(classLoader);
     }
 
     /**
@@ -205,18 +174,17 @@ public final class SubScreenCenterHooks {
      */
     public void installAppCardLimitHook(@NonNull ClassLoader classLoader) {
         Class<?> binderClass = TargetResolver.resolveClass(classLoader, SubScreenTargets.SERVICE_BINDER);
-        Class<?> listManagerClass = TargetResolver.resolveClass(classLoader, SubScreenTargets.APP_LIST_MANAGER);
-        if (binderClass == null || listManagerClass == null) {
-            module.log(Log.WARN, Constants.LOG_TAG, "App card limit targets missing: "
-                    + Constants.SUBSCREEN_SERVICE_BINDER_CLASS + ", "
-                    + Constants.SUBSCREEN_APP_LIST_MANAGER_CLASS);
+        AppListTargets appList = resolveAppList(classLoader);
+        if (binderClass == null || appList == null) {
+            module.log(Log.WARN, Constants.LOG_TAG, "App card limit targets missing: binder="
+                    + (binderClass != null) + ", appList=" + (appList != null));
             return;
         }
 
         module.hookMethodIfPresent(
                 findDeclaredMethod(binderClass, Constants.SUBSCREEN_ON_TRANSACT_METHOD,
                         int.class, Parcel.class, Parcel.class, int.class),
-                Constants.SUBSCREEN_SERVICE_BINDER_CLASS + "#" + Constants.SUBSCREEN_ON_TRANSACT_METHOD,
+                binderClass.getName() + "#" + Constants.SUBSCREEN_ON_TRANSACT_METHOD,
                 chain -> {
                     Object transaction = chain.getArgs().isEmpty() ? null : chain.getArgs().get(0);
                     if (!(transaction instanceof Integer)
@@ -232,10 +200,10 @@ public final class SubScreenCenterHooks {
                 }
         );
 
+        Method getter = appList.members.getGetter();
         module.hookMethodIfPresent(
-                findDeclaredMethod(listManagerClass, Constants.SUBSCREEN_APP_LIST_GETTER_METHOD),
-                Constants.SUBSCREEN_APP_LIST_MANAGER_CLASS + "#"
-                        + Constants.SUBSCREEN_APP_LIST_GETTER_METHOD,
+                getter,
+                appList.listManagerClass.getName() + "#" + getter.getName(),
                 chain -> {
                     refreshSubscreenAppInfoCacheIfChanged(classLoader, chain.getThisObject());
                     Object list = chain.proceed();
@@ -247,17 +215,16 @@ public final class SubScreenCenterHooks {
                             && items.size() >= Constants.SUBSCREEN_APP_CARD_LIMIT) {
                         return new SizeCappedList(items, Constants.SUBSCREEN_APP_CARD_LIMIT - 1);
                     }
-                    // c() also feeds Binder capacity checks and edits. UI-only entries belong in d().
+                    // 取列表也用于 Binder 容量检查与编辑；只给界面看的条目放在分发方法里。
                     return list;
                 }
         );
 
         // 背屏上滑面板通过这条分发链取数据；进入前先同步官方索引并刷新宿主缓存。
+        Method dispatch = appList.members.getDispatch();
         module.hookMethodIfPresent(
-                findDeclaredMethod(listManagerClass,
-                        Constants.SUBSCREEN_APP_LIST_DISPATCH_METHOD, Consumer.class),
-                Constants.SUBSCREEN_APP_LIST_MANAGER_CLASS + "#"
-                        + Constants.SUBSCREEN_APP_LIST_DISPATCH_METHOD,
+                dispatch,
+                appList.listManagerClass.getName() + "#" + dispatch.getName(),
                 chain -> {
                     refreshSubscreenAppInfoCacheIfChanged(classLoader, chain.getThisObject());
                     return chain.proceed();
@@ -265,13 +232,10 @@ public final class SubScreenCenterHooks {
         );
 
         // 保存路径按 size() 索引遍历，封顶副本要先还原成普通列表，否则尾部条目会被截掉。
+        Method save = appList.members.getSave();
         module.hookMethodIfPresent(
-                findDeclaredMethodWithFirstParam(
-                        listManagerClass,
-                        Constants.SUBSCREEN_APP_LIST_SAVE_METHOD,
-                        ArrayList.class),
-                Constants.SUBSCREEN_APP_LIST_MANAGER_CLASS + "#"
-                        + Constants.SUBSCREEN_APP_LIST_SAVE_METHOD,
+                save,
+                appList.listManagerClass.getName() + "#" + save.getName(),
                 chain -> {
                     Object list = chain.getArgs().isEmpty() ? null : chain.getArgs().get(0);
                     if (!(list instanceof SizeCappedList)) {
@@ -313,70 +277,123 @@ public final class SubScreenCenterHooks {
         }
 
         try {
-            // 只在确认是宿主的列表管理器实例时才写回，防止混淆名漂移后把列表塞进无关对象。
-            Class<?> listManagerClass = TargetResolver.resolveClass(classLoader, SubScreenTargets.APP_LIST_MANAGER);
-            if (listManagerClass == null || !listManagerClass.isInstance(listManager)) return;
-            String listFieldName = TargetMembers.fieldName(
-                    TargetMembers.resolveField(listManager.getClass(), ArrayList.class, "c"), "c");
-            Object current = getFieldValue(listManager, listFieldName);
+            // 只在确认是宿主的列表管理器实例时才写回，防止定位漂移后把列表塞进无关对象。
+            AppListTargets appList = resolveAppList(classLoader);
+            if (appList == null || !appList.listManagerClass.isInstance(listManager)) return;
+            Object current = appList.members.getItems().get(listManager);
             ArrayList<Object> items = readSubscreenAppInfoList(
-                    classLoader, appInfoFile, current instanceof List<?> list ? list : null);
+                    appList, appInfoFile, current instanceof List<?> list ? list : null);
             if (items == null) return;
-            if (setFieldValue(listManager, listFieldName, items)) {
-                lastSubscreenAppInfoModified = modified;
-                lastSubscreenAppInfoLength = length;
-                lastSubscreenAppInfoCount = items.size();
-                notifySubscreenAppInfoListeners(classLoader, listManager, items, "refresh");
-                module.log(Log.INFO, Constants.LOG_TAG,
-                        "Refreshed SubScreenCenter app list cache: size=" + items.size());
-            }
+            appList.members.getItems().set(listManager, items);
+            lastSubscreenAppInfoModified = modified;
+            lastSubscreenAppInfoLength = length;
+            lastSubscreenAppInfoCount = items.size();
+            notifySubscreenAppInfoListeners(appList, listManager, items, "refresh");
+            module.log(Log.INFO, Constants.LOG_TAG,
+                    "Refreshed SubScreenCenter app list cache: size=" + items.size());
         } catch (Throwable e) {
             module.log(Log.WARN, Constants.LOG_TAG, "refreshSubscreenAppInfoCacheIfChanged failed", e);
         }
     }
 
     private void refreshActiveSubscreenAppInfoCache(@NonNull ClassLoader classLoader) {
-        Class<?> listManagerClass = TargetResolver.resolveClass(classLoader, SubScreenTargets.APP_LIST_MANAGER);
-        if (listManagerClass == null) return;
-        Object listManager = getStaticFieldValueByType(listManagerClass, listManagerClass);
+        AppListTargets appList = resolveAppList(classLoader);
+        if (appList == null) return;
+        Object listManager;
+        try {
+            listManager = appList.members.getInstance().get(null);
+        } catch (Throwable e) {
+            return;
+        }
         refreshSubscreenAppInfoCacheIfChanged(classLoader, listManager);
     }
 
+    /** 应用卡列表管理器、条目类及其成员；全部按特征定位，进程内定位一次。 */
+    private static final class AppListTargets {
+        final Class<?> listManagerClass;
+        final Class<?> entryClass;
+        final SubScreenMembers.AppList members;
+        /** 条目字段探测失败时为 null，只影响按 JSON 新建条目。 */
+        @Nullable final LauncherEntryFields entryFields;
+        @Nullable final Method entryNameSetter;
+
+        AppListTargets(Class<?> listManagerClass, Class<?> entryClass, SubScreenMembers.AppList members,
+                       @Nullable LauncherEntryFields entryFields, @Nullable Method entryNameSetter) {
+            this.listManagerClass = listManagerClass;
+            this.entryClass = entryClass;
+            this.members = members;
+            this.entryFields = entryFields;
+            this.entryNameSetter = entryNameSetter;
+        }
+    }
+
+    @Nullable private volatile AppListTargets appListTargets;
+    private volatile boolean appListResolved;
+
+    @Nullable
+    private AppListTargets resolveAppList(@NonNull ClassLoader classLoader) {
+        if (appListResolved) return appListTargets;
+        synchronized (this) {
+            if (appListResolved) return appListTargets;
+            appListTargets = buildAppListTargets(classLoader);
+            appListResolved = true;
+            return appListTargets;
+        }
+    }
+
+    @Nullable
+    private AppListTargets buildAppListTargets(@NonNull ClassLoader classLoader) {
+        Class<?> listManagerClass = TargetResolver.resolveClass(classLoader, SubScreenTargets.APP_LIST_MANAGER);
+        Class<?> entryClass = TargetResolver.resolveClass(classLoader, SubScreenTargets.LAUNCHER_ENTRY);
+        if (listManagerClass == null || entryClass == null) return null;
+        SubScreenMembers.AppList members = SubScreenMembers.appList(listManagerClass, entryClass);
+        if (members == null) {
+            module.log(Log.WARN, Constants.LOG_TAG, "App list members missing: " + listManagerClass.getName());
+            return null;
+        }
+        Method exporter = SubScreenMembers.entryExporter(listManagerClass, entryClass);
+        LauncherEntryFields fields = exporter == null ? null : LauncherEntryFields.resolve(entryClass, exporter);
+        if (fields == null) {
+            module.log(Log.WARN, Constants.LOG_TAG, "Launcher entry fields unresolved: " + entryClass.getName());
+        }
+        return new AppListTargets(listManagerClass, entryClass, members, fields,
+                SubScreenMembers.entryNameSetter(entryClass));
+    }
+
     private void notifySubscreenAppInfoListeners(
-            @NonNull ClassLoader classLoader,
+            @NonNull AppListTargets appList,
             @NonNull Object listManager,
             @NonNull ArrayList<Object> items,
             @NonNull String source
     ) {
-        String listenersFieldName = TargetMembers.fieldName(
-                TargetMembers.resolveField(listManager.getClass(), HashSet.class, "a"), "a");
-        Object listenersValue = getFieldValue(listManager, listenersFieldName);
+        Object listenersValue;
+        try {
+            listenersValue = appList.members.getListeners().get(listManager);
+        } catch (Throwable e) {
+            return;
+        }
         if (!(listenersValue instanceof Collection<?> listeners) || listeners.isEmpty()) return;
         ArrayList<Object> payload = new ArrayList<>(items);
         if (Looper.myLooper() != Looper.getMainLooper()) {
             // 监听器会直接刷新宿主 UI；从 Binder 线程进来时切回主线程再通知。
             ArrayList<Object> snapshot = new ArrayList<>(listeners);
             new Handler(Looper.getMainLooper()).post(() ->
-                    notifySubscreenAppInfoListenersNow(classLoader, snapshot, payload, source));
+                    notifySubscreenAppInfoListenersNow(appList, snapshot, payload, source));
             return;
         }
-        notifySubscreenAppInfoListenersNow(classLoader, new ArrayList<>(listeners), payload, source);
+        notifySubscreenAppInfoListenersNow(appList, new ArrayList<>(listeners), payload, source);
     }
 
     private void notifySubscreenAppInfoListenersNow(
-            @NonNull ClassLoader classLoader,
+            @NonNull AppListTargets appList,
             @NonNull List<?> listeners,
             @NonNull ArrayList<Object> payload,
             @NonNull String source
     ) {
-        Class<?> entryClass = TargetResolver.resolveClass(classLoader, SubScreenTargets.LAUNCHER_ENTRY);
-        if (entryClass == null) return;
         int notified = 0;
         for (Object listener : listeners) {
             if (listener == null) continue;
-            Method callback = TargetMembers.resolveMethod(
-                    listener.getClass(), void.class,
-                    new Class<?>[]{ArrayList.class, String.class, entryClass}, "a");
+            Method callback = SubScreenMembers.appListCallback(listener.getClass(), appList.entryClass);
             if (callback == null) continue;
             try {
                 callback.invoke(listener, new ArrayList<>(payload), source, null);
@@ -399,22 +416,21 @@ public final class SubScreenCenterHooks {
      */
     @Nullable
     private ArrayList<Object> readSubscreenAppInfoList(
-            @NonNull ClassLoader classLoader,
+            @NonNull AppListTargets appList,
             @NonNull File appInfoFile,
             @Nullable List<?> currentItems
     ) {
+        LauncherEntryFields fields = appList.entryFields;
+        if (fields == null) return null;
         try {
-            Class<?> entryClass = TargetResolver.resolveClass(classLoader, SubScreenTargets.LAUNCHER_ENTRY);
-            if (entryClass == null) return null;
+            Class<?> entryClass = appList.entryClass;
             Constructor<?> constructor = entryClass.getDeclaredConstructor();
             constructor.setAccessible(true);
             HashMap<String, ArrayDeque<Object>> existing = new HashMap<>();
             if (currentItems != null) {
                 for (Object old : currentItems) {
                     if (!entryClass.isInstance(old)) continue;
-                    existing.computeIfAbsent(entryKey(
-                                    getFieldValue(old, Constants.SUBSCREEN_LAUNCHER_ENTRY_RES_ID_FIELD),
-                                    getFieldValue(old, Constants.SUBSCREEN_LAUNCHER_ENTRY_MTZ_FIELD)),
+                    existing.computeIfAbsent(entryKey(fields.getResId().get(old), fields.getMtzPath().get(old)),
                             k -> new ArrayDeque<>()).add(old);
                 }
             }
@@ -431,28 +447,18 @@ public final class SubScreenCenterHooks {
                     continue;
                 }
                 Object entry = constructor.newInstance();
-                String appNameSetter = TargetMembers.methodName(
-                        TargetMembers.resolveMethod(
-                                entryClass, void.class, new Class<?>[]{String.class}, "c"), "c");
-                callMethodQuietly(entry, appNameSetter, item.optString("appName", null));
-                setFieldValue(entry, Constants.SUBSCREEN_LAUNCHER_ENTRY_MTZ_FIELD,
-                        item.optString("mtzPath", null));
-                setFieldValue(entry, Constants.SUBSCREEN_LAUNCHER_ENTRY_BIND_APP_FIELD,
-                        item.optString("bindApp", null));
-                setFieldValue(entry, Constants.SUBSCREEN_LAUNCHER_ENTRY_ICON_FIELD,
-                        item.optString("appIconPath", null));
-                setFieldValue(entry, Constants.SUBSCREEN_LAUNCHER_ENTRY_PREVIEW_LIGHT_FIELD,
-                        item.optString("previewLightPath", null));
-                setFieldValue(entry, Constants.SUBSCREEN_LAUNCHER_ENTRY_PREVIEW_DARK_FIELD,
-                        item.optString("previewDarkPath", null));
-                setFieldValue(entry, Constants.SUBSCREEN_LAUNCHER_ENTRY_RES_ID_FIELD,
-                        item.optString("resId", null));
-                setFieldValue(entry, Constants.SUBSCREEN_LAUNCHER_ENTRY_GAME_FIELD,
-                        item.optBoolean("isGame", false));
-                setFieldValue(entry, Constants.SUBSCREEN_LAUNCHER_ENTRY_CARD_TYPE_FIELD,
-                        item.optInt("appCardType", -1));
-                setFieldValue(entry, Constants.SUBSCREEN_LAUNCHER_ENTRY_PRESET_FIELD,
-                        item.optBoolean("isPreset", false));
+                if (appList.entryNameSetter != null) {
+                    appList.entryNameSetter.invoke(entry, item.optString("appName", null));
+                }
+                fields.getMtzPath().set(entry, item.optString("mtzPath", null));
+                fields.getBindApp().set(entry, item.optString("bindApp", null));
+                fields.getIcon().set(entry, item.optString("appIconPath", null));
+                fields.getPreviewLight().set(entry, item.optString("previewLightPath", null));
+                fields.getPreviewDark().set(entry, item.optString("previewDarkPath", null));
+                fields.getResId().set(entry, item.optString("resId", null));
+                fields.getGame().setBoolean(entry, item.optBoolean("isGame", false));
+                fields.getCardType().setInt(entry, item.optInt("appCardType", -1));
+                fields.getPreset().setBoolean(entry, item.optBoolean("isPreset", false));
                 items.add(entry);
             }
             return items;
@@ -470,31 +476,28 @@ public final class SubScreenCenterHooks {
     /**
      * 模块卡片的点击。
      *
-     * 宿主 {@code e2.l.onClick} 对 {@code k != 3} 的条目直接 {@code startActivity(item.m)}，
+     * 宿主卡片点击处理对非引导类条目直接 {@code startActivity(条目里的 Intent)}，
      * 那会把模块设置页开到主屏上；这里改成在背屏当前窗口里展开快捷面板，和原来的上滑面板
      * 是同一套 UI，只是入口换成卡片。
      */
     public void installModuleEntryClickHook(@NonNull ClassLoader classLoader) {
         Class<?> holderClass = TargetResolver.resolveClass(classLoader, SubScreenTargets.LAUNCHER_HOLDER);
-        if (holderClass == null) {
-            module.log(Log.WARN, Constants.LOG_TAG,
-                    "Module entry click target missing: " + Constants.SUBSCREEN_LAUNCHER_HOLDER_CLASS);
-            return;
-        }
-        Method clickMethod = findDeclaredMethod(
-                holderClass, Constants.SUBSCREEN_LAUNCHER_HOLDER_CLICK_METHOD, View.class);
-        if (clickMethod == null) {
-            module.log(Log.WARN, Constants.LOG_TAG, "Module entry click method missing: "
-                    + Constants.SUBSCREEN_LAUNCHER_HOLDER_CLASS);
+        Class<?> entryClass = TargetResolver.resolveClass(classLoader, SubScreenTargets.LAUNCHER_ENTRY);
+        Field itemField = holderClass == null || entryClass == null ? null
+                : SubScreenMembers.holderEntry(holderClass, entryClass);
+        Method clickMethod = holderClass == null ? null
+                : findDeclaredMethod(holderClass, Constants.SUBSCREEN_LAUNCHER_HOLDER_CLICK_METHOD, View.class);
+        if (itemField == null || clickMethod == null) {
+            module.log(Log.WARN, Constants.LOG_TAG, "Module entry click target missing: holder="
+                    + (holderClass != null) + ", entry=" + (entryClass != null)
+                    + ", item=" + (itemField != null) + ", click=" + (clickMethod != null));
             return;
         }
         module.hookMethodIfPresent(
                 clickMethod,
-                Constants.SUBSCREEN_LAUNCHER_HOLDER_CLASS + "#"
-                        + Constants.SUBSCREEN_LAUNCHER_HOLDER_CLICK_METHOD,
+                holderClass.getName() + "#" + clickMethod.getName(),
                 chain -> {
-                    Object item = getFieldValue(chain.getThisObject(),
-                            Constants.SUBSCREEN_LAUNCHER_HOLDER_ITEM_FIELD);
+                    Object item = itemField.get(chain.getThisObject());
                     if (!PanelAppCard.isModuleEntry(classLoader, item)) return chain.proceed();
                     if (!PrefsBridge.shouldEnableAppCard(module)) return null;
                     Object clicked = chain.getArgs().isEmpty() ? null : chain.getArgs().get(0);
@@ -559,6 +562,14 @@ public final class SubScreenCenterHooks {
                 chain -> {
                     Object event = chain.getArgs().isEmpty() ? null : chain.getArgs().get(0);
                     if (event instanceof MotionEvent) {
+                        Consumer<MotionEvent> observer = launcherTouchObserver;
+                        if (observer != null) {
+                            try {
+                                observer.accept((MotionEvent) event);
+                            } catch (Throwable error) {
+                                module.log(Log.DEBUG, Constants.LOG_TAG, "Launcher touch observer failed: " + error);
+                            }
+                        }
                         Object host = chain.getThisObject();
                         SwipePanelHost.trackLauncherTouch(
                                 (MotionEvent) event,
@@ -646,36 +657,34 @@ public final class SubScreenCenterHooks {
         );
     }
 
-    private void hookSubscreenLauncherPanelGesture(@NonNull ClassLoader classLoader) {
+    /**
+     * 上滑面板手势预检。快捷面板显示时让预检不通过；[unlockWidget] 为 true（系统未原生支持）时
+     * 还把「应用小部件已启用」开关置为 true。
+     */
+    private void hookSubscreenLauncherPanelGesture(@NonNull ClassLoader classLoader, boolean unlockWidget) {
         Class<?> gestureClass = TargetResolver.resolveClass(
                 classLoader, SubScreenTargets.LAUNCHER_GESTURE);
-        if (gestureClass == null) {
-            module.log(Log.DEBUG, Constants.LOG_TAG,
-                    "App widget gesture hook target missing: "
-                            + Constants.SUBSCREEN_LAUNCHER_PANEL_GESTURE_CLASS);
+        Method gestureMethod = gestureClass == null ? null
+                : TargetResolver.resolveMethod(classLoader, SubScreenTargets.launcherGesturePrecheck(gestureClass.getName()));
+        if (gestureMethod == null) {
+            module.log(Log.DEBUG, Constants.LOG_TAG, "App widget gesture hook target missing");
             return;
         }
-        Method gestureMethod = findDeclaredMethod(
-                gestureClass,
-                Constants.SUBSCREEN_LAUNCHER_PANEL_GESTURE_METHOD,
-                MotionEvent.class);
-        final boolean gestureReturnsBoolean = gestureMethod != null
-                && (gestureMethod.getReturnType() == boolean.class
-                || gestureMethod.getReturnType() == Boolean.class);
+        // 预检第一步读「应用小部件已启用」开关：本类里只有它是这个方法读的 boolean 字段。
+        Field widgetEnabled = unlockWidget
+                ? TargetResolver.resolveReadField(classLoader, gestureMethod, boolean.class)
+                : null;
         module.hookMethodIfPresent(
                 gestureMethod,
-                Constants.SUBSCREEN_LAUNCHER_PANEL_GESTURE_CLASS + "#"
-                        + Constants.SUBSCREEN_LAUNCHER_PANEL_GESTURE_METHOD,
+                gestureClass.getName() + "#" + gestureMethod.getName(),
                 chain -> {
                     if (SwipePanelHost.blocksHostGesture()) {
                         // 快捷面板显示中：宿主手势预检查不通过，下滑不会收起应用卡列表。
-                        return gestureReturnsBoolean ? false : null;
+                        return false;
                     }
-                    if (!PrefsBridge.shouldEnable18ProFeatures(module)) return chain.proceed();
-                    setFieldValue(
-                            chain.getThisObject(),
-                            Constants.SUBSCREEN_LAUNCHER_PANEL_WIDGET_ENABLED_FIELD,
-                            true);
+                    if (widgetEnabled != null && PrefsBridge.shouldEnable18ProFeatures(module)) {
+                        widgetEnabled.setBoolean(chain.getThisObject(), true);
+                    }
                     return chain.proceed();
                 }
         );
@@ -687,22 +696,15 @@ public final class SubScreenCenterHooks {
      * 的第一项，因此两边会长期显示不同壁纸。
      */
     public void installRearScreenSelectionSyncHook(@NonNull ClassLoader classLoader) {
-        Class<?> mainPanelClass = findClass(Constants.HOOK_CLASS_MAIN_PANEL, classLoader);
-        if (mainPanelClass == null) {
-            module.log(Log.WARN, Constants.LOG_TAG,
-                    "Rear selection sync target missing: " + Constants.HOOK_CLASS_MAIN_PANEL);
+        MainPanelMembers panelMembers = resolveMainPanel(classLoader);
+        if (panelMembers == null) {
+            module.log(Log.WARN, Constants.LOG_TAG, "Rear selection sync target missing");
             return;
         }
 
         module.hookMethodIfPresent(
-                voidOnly(findFirstDeclaredMethod(
-                        mainPanelClass,
-                        new Class[]{boolean.class},
-                        Constants.HOOK_METHOD_REQUEST_EXIT_EDIT_18PRO,
-                        Constants.HOOK_METHOD_REQUEST_EXIT_EDIT)),
-                Constants.HOOK_CLASS_MAIN_PANEL + "#["
-                        + Constants.HOOK_METHOD_REQUEST_EXIT_EDIT_18PRO + ", "
-                        + Constants.HOOK_METHOD_REQUEST_EXIT_EDIT + "]",
+                panelMembers.getRequestExitEdit(),
+                Constants.HOOK_CLASS_MAIN_PANEL + "#" + panelMembers.getRequestExitEdit().getName(),
                 chain -> {
                     View panel = chain.getThisObject() instanceof View
                             ? (View) chain.getThisObject()
@@ -717,7 +719,7 @@ public final class SubScreenCenterHooks {
                         return chain.proceed();
                     }
 
-                    PendingRearSelection pending = capturePendingRearSelection(panel);
+                    PendingRearSelection pending = capturePendingRearSelection(panelMembers, panel);
                     if (pending == null) {
                         pendingRearSelections.remove(panel);
                     } else {
@@ -731,21 +733,15 @@ public final class SubScreenCenterHooks {
         );
 
         module.hookMethodIfPresent(
-                voidOnly(findFirstDeclaredMethod(
-                        mainPanelClass,
-                        new Class[]{},
-                        Constants.HOOK_METHOD_SAVE_USER_SELECTION_18PRO,
-                        Constants.HOOK_METHOD_SAVE_USER_SELECTION)),
-                Constants.HOOK_CLASS_MAIN_PANEL + "#["
-                        + Constants.HOOK_METHOD_SAVE_USER_SELECTION_18PRO + ", "
-                        + Constants.HOOK_METHOD_SAVE_USER_SELECTION + "]",
+                panelMembers.getSaveSelection(),
+                Constants.HOOK_CLASS_MAIN_PANEL + "#" + panelMembers.getSaveSelection().getName(),
                 chain -> {
                     Object result = chain.proceed();
                     if (chain.getThisObject() instanceof View panel) {
                         PendingRearSelection pending = pendingRearSelections.get(panel);
                         if (PrefsBridge.shouldFixRearScreenApply(module)
                                 || (pending != null && pending.autoRotation)) {
-                            consumePendingRearSelection(panel);
+                            consumePendingRearSelection(panelMembers, panel);
                         } else {
                             pendingRearSelections.remove(panel);
                         }
@@ -799,31 +795,28 @@ public final class SubScreenCenterHooks {
     }
 
     public void installAutoWallpaperRotationHooks(@NonNull ClassLoader classLoader) {
-        Class<?> mainPanelClass = findClass(Constants.HOOK_CLASS_MAIN_PANEL, classLoader);
-        if (mainPanelClass == null) {
-            module.log(Log.WARN, Constants.LOG_TAG,
-                    "Auto wallpaper target missing: " + Constants.HOOK_CLASS_MAIN_PANEL);
+        MainPanelMembers panelMembers = resolveMainPanel(classLoader);
+        if (panelMembers == null) {
+            module.log(Log.WARN, Constants.LOG_TAG, "Auto wallpaper target missing");
             return;
         }
 
         module.hookMethodIfPresent(
-                voidOnly(findDeclaredMethod(mainPanelClass, Constants.HOOK_METHOD_MAIN_PANEL_RESUME)),
-                Constants.HOOK_CLASS_MAIN_PANEL + "#"
-                        + Constants.HOOK_METHOD_MAIN_PANEL_RESUME,
+                panelMembers.getResume(),
+                Constants.HOOK_CLASS_MAIN_PANEL + "#" + panelMembers.getResume().getName(),
                 chain -> {
                     Object result = chain.proceed();
                     if (chain.getThisObject() instanceof View panel) {
                         AutoWallpaperRotationHost.onPanelResumed(
                                 panel,
                                 module,
-                                this::rotateToNextRearWallpaper);
+                                (target, order) -> rotateToNextRearWallpaper(panelMembers, target, order));
                     }
                     return result;
                 });
         module.hookMethodIfPresent(
-                voidOnly(findDeclaredMethod(mainPanelClass, Constants.HOOK_METHOD_MAIN_PANEL_PAUSE)),
-                Constants.HOOK_CLASS_MAIN_PANEL + "#"
-                        + Constants.HOOK_METHOD_MAIN_PANEL_PAUSE,
+                panelMembers.getPause(),
+                Constants.HOOK_CLASS_MAIN_PANEL + "#" + panelMembers.getPause().getName(),
                 chain -> {
                     if (chain.getThisObject() instanceof View panel) {
                         AutoWallpaperRotationHost.onPanelPaused(panel);
@@ -831,9 +824,8 @@ public final class SubScreenCenterHooks {
                     return chain.proceed();
                 });
         module.hookMethodIfPresent(
-                voidOnly(findDeclaredMethod(mainPanelClass, Constants.HOOK_METHOD_MAIN_PANEL_DESTROY)),
-                Constants.HOOK_CLASS_MAIN_PANEL + "#"
-                        + Constants.HOOK_METHOD_MAIN_PANEL_DESTROY,
+                panelMembers.getDestroy(),
+                Constants.HOOK_CLASS_MAIN_PANEL + "#" + panelMembers.getDestroy().getName(),
                 chain -> {
                     if (chain.getThisObject() instanceof View panel) {
                         AutoWallpaperRotationHost.release(panel);
@@ -841,12 +833,8 @@ public final class SubScreenCenterHooks {
                     return chain.proceed();
                 });
         module.hookMethodIfPresent(
-                voidOnly(findDeclaredMethod(
-                        mainPanelClass,
-                        Constants.HOOK_METHOD_MAIN_PANEL_AOD_CHANGED,
-                        boolean.class)),
-                Constants.HOOK_CLASS_MAIN_PANEL + "#"
-                        + Constants.HOOK_METHOD_MAIN_PANEL_AOD_CHANGED,
+                panelMembers.getAodChanged(),
+                Constants.HOOK_CLASS_MAIN_PANEL + "#" + panelMembers.getAodChanged().getName(),
                 chain -> {
                     Object result = chain.proceed();
                     if (chain.getThisObject() instanceof View panel) {
@@ -865,20 +853,21 @@ public final class SubScreenCenterHooks {
                 });
     }
 
-    private boolean rotateToNextRearWallpaper(@NonNull View panel, @NonNull String order) {
+    private boolean rotateToNextRearWallpaper(
+            @NonNull MainPanelMembers panelMembers,
+            @NonNull View panel,
+            @NonNull String order
+    ) {
         if (SwipePanelHost.isShowing()) return false;
-        Object editing = getFieldValue(panel, Constants.HOOK_FIELD_MAIN_PANEL_EDITING);
+        Object editing = readField(panelMembers.getEditing(), panel);
         if (Boolean.TRUE.equals(editing)) return false;
-        Object state = getFieldValue(panel, Constants.HOOK_FIELD_MAIN_PANEL_STATE);
+        Object state = readField(panelMembers.getState(), panel);
         if (state instanceof Number && ((Number) state).intValue() != 0) return false;
 
-        Object listValue = getFieldValue(panel, Constants.HOOK_FIELD_WIDGET_LIST_OS4);
-        if (!(listValue instanceof List<?>)) {
-            listValue = getFieldValue(panel, Constants.HOOK_FIELD_WIDGET_LIST);
-        }
+        Object listValue = readField(panelMembers.getWidgets(), panel);
         if (!(listValue instanceof List<?> widgets) || widgets.size() < 2) return false;
 
-        Integer currentIndex = resolveWallpaperIndex(panel, false);
+        Integer currentIndex = resolveWallpaperIndex(panelMembers, panel, false);
         if (currentIndex == null) return false;
         int nextIndex = AutoWallpaperRotationPolicy.nextIndex(
                 currentIndex,
@@ -886,7 +875,7 @@ public final class SubScreenCenterHooks {
                 order,
                 wallpaperRandom);
         if (nextIndex < 0) return false;
-        Integer nextId = resolveWallpaperIdAtIndex(panel, nextIndex);
+        Integer nextId = resolveWallpaperIdAtIndex(widgets, nextIndex);
         if (nextId == null) return false;
 
         PendingRearSelection pending = new PendingRearSelection(
@@ -896,11 +885,7 @@ public final class SubScreenCenterHooks {
                 true);
         pendingRearSelections.put(panel, pending);
         try {
-            callMethodCompatible(
-                    panel,
-                    Constants.HOOK_METHOD_AUTO_WALLPAPER_SWITCH,
-                    nextIndex,
-                    widgets);
+            panelMembers.getSwitchWallpaper().invoke(panel, nextIndex, widgets);
             module.log(Log.INFO, Constants.LOG_TAG,
                     "Auto wallpaper switch requested: id=" + nextId
                             + ", index=" + currentIndex + "->" + nextIndex);
@@ -913,10 +898,13 @@ public final class SubScreenCenterHooks {
     }
 
     @Nullable
-    private PendingRearSelection capturePendingRearSelection(@NonNull View panel) {
-        Integer committedId = resolveWallpaperId(panel, false);
-        Integer previewId = resolveWallpaperId(panel, true);
-        Integer previewIndex = resolveWallpaperIndex(panel, true);
+    private PendingRearSelection capturePendingRearSelection(
+            @NonNull MainPanelMembers panelMembers,
+            @NonNull View panel
+    ) {
+        Integer committedId = resolveWallpaperId(panelMembers, panel, false);
+        Integer previewId = resolveWallpaperId(panelMembers, panel, true);
+        Integer previewIndex = resolveWallpaperIndex(panelMembers, panel, true);
         if (committedId == null || previewId == null || previewIndex == null
                 || committedId.intValue() == previewId.intValue()) {
             return null;
@@ -928,7 +916,7 @@ public final class SubScreenCenterHooks {
                 false);
     }
 
-    private void consumePendingRearSelection(@NonNull View panel) {
+    private void consumePendingRearSelection(@NonNull MainPanelMembers panelMembers, @NonNull View panel) {
         PendingRearSelection pending = pendingRearSelections.get(panel);
         if (pending == null) return;
 
@@ -941,7 +929,7 @@ public final class SubScreenCenterHooks {
             return;
         }
 
-        Integer committedId = resolveWallpaperId(panel, false);
+        Integer committedId = resolveWallpaperId(panelMembers, panel, false);
         if (committedId == null || committedId.intValue() != pending.wallpaperId) {
             pendingRearSelections.remove(panel);
             module.log(Log.WARN, Constants.LOG_TAG,
@@ -955,64 +943,48 @@ public final class SubScreenCenterHooks {
     }
 
     @Nullable
-    private Integer resolveWallpaperId(@NonNull View panel, boolean preview) {
-        Object os4ListValue = getFieldValue(panel, Constants.HOOK_FIELD_WIDGET_LIST_OS4);
-        boolean os4Layout = os4ListValue instanceof List<?>;
-        Object listValue = os4Layout
-                ? os4ListValue
-                : getFieldValue(panel, Constants.HOOK_FIELD_WIDGET_LIST);
+    private Integer resolveWallpaperId(@NonNull MainPanelMembers panelMembers, @NonNull View panel, boolean preview) {
+        Object listValue = readField(panelMembers.getWidgets(), panel);
         if (!(listValue instanceof List<?> widgets)) return null;
-
-        Integer index = resolveWallpaperIndex(panel, preview, os4Layout);
+        Integer index = resolveWallpaperIndex(panelMembers, panel, preview);
         if (index == null || index < 0 || index >= widgets.size()) return null;
         return resolveWallpaperIdAtIndex(widgets, index);
     }
 
     @Nullable
-    private Integer resolveWallpaperIdAtIndex(@NonNull View panel, int index) {
-        Object listValue = getFieldValue(panel, Constants.HOOK_FIELD_WIDGET_LIST_OS4);
-        if (!(listValue instanceof List<?>)) {
-            listValue = getFieldValue(panel, Constants.HOOK_FIELD_WIDGET_LIST);
-        }
-        return listValue instanceof List<?> widgets
-                ? resolveWallpaperIdAtIndex(widgets, index)
-                : null;
-    }
-
-    @Nullable
-    private Integer resolveWallpaperIdAtIndex(@NonNull List<?> widgets, int index) {
+    private static Integer resolveWallpaperIdAtIndex(@NonNull List<?> widgets, int index) {
         if (index < 0 || index >= widgets.size()) return null;
-        Object widget = widgets.get(index);
-        Object bean = getFieldValue(widget, Constants.HOOK_FIELD_WIDGET_BEAN);
-        Object idValue = getFieldValue(bean, Constants.HOOK_FIELD_WIDGET_ID);
-        return idValue instanceof Number ? ((Number) idValue).intValue() : null;
+        return MainPanelMembers.widgetId(widgets.get(index));
     }
 
     @Nullable
-    private Integer resolveWallpaperIndex(@NonNull View panel, boolean preview) {
-        boolean os4Layout = getFieldValue(panel, Constants.HOOK_FIELD_WIDGET_LIST_OS4)
-                instanceof List<?>;
-        return resolveWallpaperIndex(panel, preview, os4Layout);
-    }
-
-    @Nullable
-    private Integer resolveWallpaperIndex(
+    private static Integer resolveWallpaperIndex(
+            @NonNull MainPanelMembers panelMembers,
             @NonNull View panel,
-            boolean preview,
-            boolean os4Layout
+            boolean preview
     ) {
-        String fieldName;
-        if (preview) {
-            fieldName = os4Layout
-                    ? Constants.HOOK_FIELD_PREVIEW_INDEX_OS4
-                    : Constants.HOOK_FIELD_PREVIEW_INDEX;
-        } else {
-            fieldName = os4Layout
-                    ? Constants.HOOK_FIELD_SELECTED_INDEX_OS4
-                    : Constants.HOOK_FIELD_SELECTED_INDEX;
-        }
-        Object indexValue = getFieldValue(panel, fieldName);
+        Object indexValue = readField(preview ? panelMembers.getPreviewIndex() : panelMembers.getSelectedIndex(), panel);
         return indexValue instanceof Number ? ((Number) indexValue).intValue() : null;
+    }
+
+    @Nullable
+    private static Object readField(@NonNull Field field, @NonNull Object owner) {
+        try {
+            return field.get(owner);
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    @Nullable
+    private MainPanelMembers resolveMainPanel(@NonNull ClassLoader classLoader) {
+        Class<?> mainPanelClass = findClass(Constants.HOOK_CLASS_MAIN_PANEL, classLoader);
+        if (mainPanelClass == null) return null;
+        MainPanelMembers members = MainPanelMembers.resolve(classLoader, mainPanelClass);
+        if (members == null) {
+            module.log(Log.WARN, Constants.LOG_TAG, "MainPanel members unresolved");
+        }
+        return members;
     }
 
     private void syncSelectedWallpaperToSettings(
@@ -1099,18 +1071,12 @@ public final class SubScreenCenterHooks {
         }
     }
 
-    private void hookLongPressMethod(
-            @NonNull Class<?> targetClass,
-            @NonNull String methodName,
-            @NonNull Class<?>[] parameterTypes,
-            @Nullable Object blockedReturn
-    ) {
-        Method method = findDeclaredMethod(targetClass, methodName, parameterTypes);
+    private void hookLongPressMethod(@NonNull Method method, @Nullable Object blockedReturn) {
         // 拦截时按真实返回类型给默认值：基本类型返回 null 会被框架拆箱成异常。
-        Object fallback = method == null ? blockedReturn : defaultReturnFor(method.getReturnType(), blockedReturn);
+        Object fallback = defaultReturnFor(method.getReturnType(), blockedReturn);
         module.hookMethodIfPresent(
                 method,
-                targetClass.getName() + "#" + methodName,
+                method.getDeclaringClass().getName() + "#" + method.getName(),
                 chain -> {
                     if (PrefsBridge.shouldBlockLongPressEdit(module)) {
                         return fallback;

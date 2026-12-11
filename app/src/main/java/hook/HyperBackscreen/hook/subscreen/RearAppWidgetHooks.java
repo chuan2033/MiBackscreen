@@ -76,7 +76,6 @@ public final class RearAppWidgetHooks {
     public void install(@NonNull ClassLoader classLoader) {
         try {
             installPanelHook(classLoader);
-            installTapForwarding(classLoader);
             installLaunchOnMainDisplay();
         } catch (Throwable error) {
             module.log(Log.WARN, TAG, "Rear widget hooks failed", error);
@@ -167,17 +166,19 @@ public final class RearAppWidgetHooks {
         });
     }
 
+    /** 面板页面更新：唯一的实例方法 (int, List)void；不唯一时不挂。 */
     @Nullable
     private static Method findUpdateMethod(@NonNull Class<?> panelClass) {
-        Method fallback = null;
+        Method found = null;
         for (Method method : panelClass.getDeclaredMethods()) {
+            if (method.isBridge() || method.isSynthetic()) continue;
             Class<?>[] types = method.getParameterTypes();
             if (method.getReturnType() != void.class || Modifier.isStatic(method.getModifiers())) continue;
             if (types.length != 2 || types[0] != int.class || types[1] != List.class) continue;
-            if ("f".equals(method.getName())) return method;
-            if (fallback == null) fallback = method;
+            if (found != null) return null;
+            found = method;
         }
-        return fallback;
+        return found;
     }
 
     /** 去掉模块以前加的页面（它们会被宿主存回 widget.json，下次载入又回来）。 */
@@ -547,15 +548,11 @@ public final class RearAppWidgetHooks {
      * 背屏中心在 {@code SubScreenLauncher.dispatchTouchEvent} 里先把事件交给自己的手势管理器，
      * 下拉面板打开时整串事件都被它吃掉，小部件收不到。这里只认「轻点」：按下和抬起都落在模块的小部件上、
      * 位移不超过 touchSlop、时间短于长按，就在抬起后给小部件补发一次按下 + 抬起；滑动照常交给面板。
+     *
+     * <p>同一个方法只能挂一次 hook，事件由 {@link SubScreenCenterHooks} 的那一个 hook 转发过来。
      */
-    private void installTapForwarding(@NonNull ClassLoader classLoader) throws ClassNotFoundException {
-        Class<?> launcher = classLoader.loadClass(Constants.SUBSCREEN_LAUNCHER_ACTIVITY_CLASS);
-        Method dispatch = findDeclaredMethod(launcher, "dispatchTouchEvent", android.view.MotionEvent.class);
-        module.hookMethodIfPresent(dispatch, "SubScreenLauncher#dispatchTouchEvent", chain -> {
-            Object arg = chain.getArgs().isEmpty() ? null : chain.getArgs().get(0);
-            if (arg instanceof android.view.MotionEvent) trackTap((android.view.MotionEvent) arg);
-            return chain.proceed();
-        });
+    public void onLauncherTouch(@NonNull android.view.MotionEvent event) {
+        trackTap(event);
     }
 
     private void trackTap(@NonNull android.view.MotionEvent event) {

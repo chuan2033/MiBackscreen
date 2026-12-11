@@ -4,11 +4,8 @@ import static hook.HyperBackscreen.hook.util.HookReflection.MAX_EDIT_CONFIG_BYTE
 import static hook.HyperBackscreen.hook.util.HookReflection.asString;
 import static hook.HyperBackscreen.hook.util.HookReflection.callMethod;
 import static hook.HyperBackscreen.hook.util.HookReflection.callNoArgMethodQuietly;
-import static hook.HyperBackscreen.hook.util.HookReflection.callRearListGetter;
 import static hook.HyperBackscreen.hook.util.HookReflection.findClass;
-import static hook.HyperBackscreen.hook.util.HookReflection.findStaticCompanionField;
 import static hook.HyperBackscreen.hook.util.HookReflection.getFieldValue;
-import static hook.HyperBackscreen.hook.util.HookReflection.getStaticStringField;
 import static hook.HyperBackscreen.hook.util.HookReflection.grantReadAccess;
 import static hook.HyperBackscreen.hook.util.HookReflection.grantThemeResourceAssetAccess;
 import static hook.HyperBackscreen.hook.util.HookReflection.grantThemeResourceDirectoryAccess;
@@ -39,9 +36,12 @@ import org.json.JSONObject;
 
 import hook.HyperBackscreen.bridge.PrefsBridge;
 import hook.HyperBackscreen.common.Constants;
+import hook.HyperBackscreen.common.NativeRearFeatures;
 import hook.HyperBackscreen.common.ThemeResourceAccess;
 import hook.HyperBackscreen.hook.ModuleMain;
 import hook.HyperBackscreen.hook.appindex.SubscreenAppIndex;
+import hook.HyperBackscreen.hook.target.TargetMembers;
+import hook.HyperBackscreen.hook.target.ThemeRearList;
 
 /**
  * 主题商店进程里背屏壁纸应用流程的资源修复：应用结果协程入口的 Hook，以及它驱动的
@@ -93,9 +93,7 @@ public final class ThemeResourceRepair {
                     }
                     boolean fixApply = PrefsBridge.shouldFixRearScreenApply(module);
                     boolean removeLimit = PrefsBridge.shouldRemoveWallpaperLimit(module);
-                    Object bean = fixApply || removeLimit
-                            ? getFieldValue(chain.getThisObject(), Constants.THEME_APPLY_BEAN_FIELD)
-                            : null;
+                    Object bean = fixApply || removeLimit ? applyBean(chain.getThisObject(), classLoader) : null;
                     ThemeMagicRepairTarget repairTarget = ThemeMagicRepairTarget.from(bean);
                     if (fixApply) {
                         grantRearScreenRuntimeAccess();
@@ -122,61 +120,20 @@ public final class ThemeResourceRepair {
         );
     }
 
-    public void repairAiMateSnapshots() {
-        repairAiMateSnapshot(
-                Constants.AI_MATE_PEEKO_RES_ID,
-                Constants.AI_MATE_PEEKO_PREVIEW_PATH);
-        repairAiMateSnapshot(
-                Constants.AI_MATE_LUMI_RES_ID,
-                Constants.AI_MATE_LUMI_PREVIEW_PATH);
-    }
-
-    private void repairAiMateSnapshot(
-            @NonNull String resId,
-            @NonNull String previewPath
-    ) {
+    /** 应用协程里捕获的背屏条目：类型为列表条目类的那个字段。 */
+    @Nullable
+    private static Object applyBean(@Nullable Object coroutine, @NonNull ClassLoader classLoader) {
+        if (coroutine == null) return null;
+        Class<?> itemClass = findClass(Constants.THEME_REAR_LIST_ITEM_CLASS, classLoader);
+        if (itemClass == null) return null;
+        Field field = TargetMembers.uniqueFieldOfType(coroutine.getClass(), itemClass);
+        if (field == null) return null;
         try {
-            File preview = new File(previewPath);
-            if (!preview.isFile() || preview.length() <= 0L) {
-                return;
-            }
-            File root = new File(Constants.THEME_MAGIC_REAR_SCREEN_DIR);
-            File[] runtimeDirs = root.listFiles((dir, name) -> name != null && name.startsWith(resId + "_"));
-            if (runtimeDirs == null || runtimeDirs.length == 0) {
-                return;
-            }
-            for (File runtimeDir : runtimeDirs) {
-                if (runtimeDir == null || !runtimeDir.isDirectory()) continue;
-                File snapshot = new File(runtimeDir, "rearScreenScreenshot");
-                if (!shouldRepairAiMateSnapshot(snapshot)) {
-                    continue;
-                }
-                if (snapshot.isFile()) {
-                    File backup = new File(runtimeDir, "rearScreenScreenshot.mibackscreen.bak");
-                    if (!backup.exists()) {
-                        safeCopy(module, snapshot, backup);
-                    }
-                }
-                File tmp = new File(runtimeDir, "rearScreenScreenshot.mibackscreen.tmp");
-                if (safeCopy(module, preview, tmp) && tmp.renameTo(snapshot)) {
-                    grantThemeResourceAssetAccess(snapshot);
-                    module.log(Log.INFO, Constants.LOG_TAG,
-                            "AI mate snapshot repaired: resId=" + resId);
-                } else {
-                    //noinspection ResultOfMethodCallIgnored
-                    tmp.delete();
-                }
-            }
+            field.setAccessible(true);
+            return field.get(coroutine);
         } catch (Throwable e) {
-            module.log(Log.WARN, Constants.LOG_TAG,
-                    "repairAiMateSnapshot failed: resId=" + resId, e);
+            return null;
         }
-    }
-
-    private static boolean shouldRepairAiMateSnapshot(@NonNull File snapshot) {
-        return !snapshot.isFile()
-                || snapshot.length() <= 0L
-                || snapshot.length() < Constants.AI_MATE_BLANK_SNAPSHOT_MAX_BYTES;
     }
 
     /**
@@ -189,28 +146,12 @@ public final class ThemeResourceRepair {
      */
     private void promoteReappliedWallpaper(Object bean, ClassLoader classLoader) {
         try {
-            Class<?> managerClass = findClass(Constants.THEME_REAR_DATA_MANAGER_CLASS, classLoader);
-            if (managerClass == null) {
-                module.log(Log.WARN, Constants.LOG_TAG,
-                        "Theme hook target missing: " + Constants.THEME_REAR_DATA_MANAGER_CLASS);
+            Object manager = ThemeRearList.manager(classLoader);
+            if (manager == null) {
+                module.log(Log.WARN, Constants.LOG_TAG, "Theme rear list manager unresolved");
                 return;
             }
-
-            Field companionField = findStaticCompanionField(
-                    managerClass, Constants.THEME_REAR_DATA_MANAGER_COMPANION_FIELD);
-            if (companionField == null) {
-                throw new NoSuchFieldException(
-                        Constants.THEME_REAR_DATA_MANAGER_COMPANION_FIELD);
-            }
-            companionField.setAccessible(true);
-            Object companion = companionField.get(null);
-            if (companion == null) return;
-
-            Object manager = callMethod(
-                    companion, Constants.THEME_REAR_DATA_MANAGER_GET_INSTANCE_METHOD);
-            if (manager == null) return;
-
-            List<?> items = callRearListGetter(manager);
+            List<?> items = ThemeRearList.appliedItems(classLoader, manager);
             if (items == null) return;
 
             String targetResId = (String) callMethod(bean, "getResId");
@@ -627,22 +568,26 @@ public final class ThemeResourceRepair {
         }
     }
 
+    /** 主题资源常量类里值为权益目录的静态字符串；不唯一或没有时用默认目录。 */
     private String resolveRightsDir(ClassLoader classLoader) {
-        String[] fieldNames = {
-                Constants.THEME_RIGHTS_DIR_FIELD_OS4,
-                Constants.THEME_RIGHTS_DIR_FIELD_PRIMARY,
-                Constants.THEME_RIGHTS_DIR_FIELD_FALLBACK
-        };
-        for (String fieldName : fieldNames) {
-            String dir = getStaticStringField(
-                    classLoader, Constants.THEME_RESOURCE_CONSTANTS_CLASS, fieldName);
-            if (isValidRightsDir(dir)) {
-                return dir.endsWith("/") ? dir : dir + "/";
+        Class<?> constants = findClass(Constants.THEME_RESOURCE_CONSTANTS_CLASS, classLoader);
+        if (constants == null) return Constants.THEME_RIGHTS_DIR_DEFAULT;
+        java.util.Set<String> dirs = new java.util.LinkedHashSet<>();
+        for (Field field : constants.getDeclaredFields()) {
+            if (!java.lang.reflect.Modifier.isStatic(field.getModifiers()) || field.getType() != String.class) continue;
+            try {
+                field.setAccessible(true);
+                Object value = field.get(null);
+                if (value instanceof String dir && isValidRightsDir(dir)) {
+                    dirs.add(dir.endsWith("/") ? dir : dir + "/");
+                }
+            } catch (Throwable ignored) {
+                // 读下一个字段。
             }
-            if (!isEmpty(dir)) {
-                module.log(Log.WARN, Constants.LOG_TAG,
-                        "Ignored invalid theme rights dir from " + fieldName + ": " + dir);
-            }
+        }
+        if (dirs.size() == 1) return dirs.iterator().next();
+        if (dirs.size() > 1) {
+            module.log(Log.WARN, Constants.LOG_TAG, "Ambiguous theme rights dirs: " + dirs);
         }
         return Constants.THEME_RIGHTS_DIR_DEFAULT;
     }

@@ -22,7 +22,6 @@ internal object ThemeMethodTargets {
         parameterTypes = emptyList(),
         bodyStrings = emptyList(),
         usingFieldDescriptors = listOf("Landroid/os/Build;->DEVICE:Ljava/lang/String;"),
-        fallbackName = "y",
     )
 
     /** 返回 model（Build.MODEL）。类内唯一引用 Build.MODEL 的方法。 */
@@ -34,7 +33,6 @@ internal object ThemeMethodTargets {
         parameterTypes = emptyList(),
         bodyStrings = emptyList(),
         usingFieldDescriptors = listOf("Landroid/os/Build;->MODEL:Ljava/lang/String;"),
-        fallbackName = "cdj",
     )
 
     /** 返回 version（Build.VERSION.RELEASE + "_" + INCREMENTAL）。类内唯一使用字符串 "_" 的方法。 */
@@ -45,7 +43,6 @@ internal object ThemeMethodTargets {
         returnType = "java.lang.String",
         parameterTypes = emptyList(),
         bodyStrings = listOf("_"),
-        fallbackName = "z",
     )
 
     // ---- OnlineService：同样模式的 version getter ----
@@ -58,7 +55,6 @@ internal object ThemeMethodTargets {
         returnType = "java.lang.String",
         parameterTypes = emptyList(),
         bodyStrings = listOf("_"),
-        fallbackName = "fnq8",
     )
 
     // ---- SettingHelper$Companion：CMF getter，两个无参 String 方法之一 ----
@@ -71,7 +67,6 @@ internal object ThemeMethodTargets {
         returnType = "java.lang.String",
         parameterTypes = emptyList(),
         bodyStrings = listOf("vendor.wallpaper.color.flag"),
-        fallbackName = "zy",
     )
 
     // ---- MiuiUtils：43 个无参布尔方法之一 ----
@@ -83,7 +78,6 @@ internal object ThemeMethodTargets {
         ownerClass = Constants.THEME_MIUI_UTILS_CLASS,
         returnType = "boolean",
         parameterTypes = emptyList(),
-        fallbackName = "zurt",
         usingNumbers = listOf(10278),
     )
 
@@ -99,7 +93,6 @@ internal object ThemeMethodTargets {
         ownerClass = Constants.THEME_DEVICE_UTILS_CLASS,
         returnType = "boolean",
         parameterTypes = emptyList(),
-        fallbackName = "a",
         invokeMethodSpecs = listOf(
             InvokeMethodSpec(
                 declaringClass = "miuix.os.DeviceHelper",
@@ -121,7 +114,6 @@ internal object ThemeMethodTargets {
         ownerClass = Constants.THEME_REAR_PRESET_REPOSITORY_CLASS,
         returnType = "java.lang.Object",
         parameterTypes = listOf("kotlin.coroutines.Continuation"),
-        fallbackName = "k",
         invokeMethodSpecs = listOf(
             InvokeMethodSpec(
                 declaringClass = Constants.THEME_REAR_PRESET_REPOSITORY_CLASS,
@@ -143,7 +135,6 @@ internal object ThemeMethodTargets {
         ownerClass = "okhttp3.Request",
         returnType = "okhttp3.HttpUrl",
         parameterTypes = emptyList(),
-        fallbackName = "cdj",
         usingFieldTypes = listOf(
             FieldTypeAnchor(
                 declaredClass = "okhttp3.Request",

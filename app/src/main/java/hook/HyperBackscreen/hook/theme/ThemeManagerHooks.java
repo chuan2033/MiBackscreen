@@ -4,19 +4,13 @@ import static hook.HyperBackscreen.hook.util.HookReflection.asString;
 import static hook.HyperBackscreen.hook.util.HookReflection.callMethod;
 import static hook.HyperBackscreen.hook.util.HookReflection.callMethodCompatible;
 import static hook.HyperBackscreen.hook.util.HookReflection.callMethodQuietly;
-import static hook.HyperBackscreen.hook.util.HookReflection.callMethodResolved;
 import static hook.HyperBackscreen.hook.util.HookReflection.callMethodResolvedByTarget;
 import static hook.HyperBackscreen.hook.util.HookReflection.callNoArgMethodQuietly;
-import static hook.HyperBackscreen.hook.util.HookReflection.callNoArgMethodResolved;
-import static hook.HyperBackscreen.hook.util.HookReflection.callRearListGetter;
 import static hook.HyperBackscreen.hook.util.HookReflection.findClass;
 import static hook.HyperBackscreen.hook.util.HookReflection.findDeclaredMethod;
 import static hook.HyperBackscreen.hook.util.HookReflection.findFirstClass;
-import static hook.HyperBackscreen.hook.util.HookReflection.findFirstDeclaredMethod;
-import static hook.HyperBackscreen.hook.util.HookReflection.findStaticCompanionField;
 import static hook.HyperBackscreen.hook.util.HookReflection.getFieldValue;
 import static hook.HyperBackscreen.hook.util.HookReflection.isEmpty;
-import static hook.HyperBackscreen.hook.util.HookReflection.setFirstFieldValue;
 
 import android.app.Activity;
 import android.annotation.SuppressLint;
@@ -61,6 +55,7 @@ import hook.HyperBackscreen.hook.target.MethodTarget;
 import hook.HyperBackscreen.hook.target.TargetMembers;
 import hook.HyperBackscreen.hook.target.TargetResolver;
 import hook.HyperBackscreen.hook.target.ThemeMethodTargets;
+import hook.HyperBackscreen.hook.target.ThemeRearList;
 import hook.HyperBackscreen.hook.ModuleMain;
 import hook.HyperBackscreen.hook.appindex.SubscreenAppIndex;
 
@@ -123,21 +118,11 @@ public final class ThemeManagerHooks {
             module.log(Log.WARN, Constants.LOG_TAG, "Theme hook target missing: " + Constants.THEME_REAR_VIEWMODEL_CLASS);
             return;
         }
+        // 壁纸数量判定：详情页 ViewModel 里唯一的 (List)boolean（统计非 NFC 项后 return count < 15）。
         Method applyCheckMethod = TargetMembers.uniqueMethod(viewModelClass, boolean.class, List.class);
         if (applyCheckMethod == null) {
-            applyCheckMethod = findFirstDeclaredMethod(
-                    viewModelClass,
-                    new Class[]{List.class},
-                    Constants.THEME_APPLY_CHECK_METHOD_18PRO,
-                    Constants.THEME_APPLY_CHECK_METHOD_OS4,
-                    Constants.THEME_APPLY_CHECK_METHOD);
-        }
-        if (applyCheckMethod == null) {
             module.log(Log.WARN, Constants.LOG_TAG,
-                    "Hook targets missing: " + Constants.THEME_REAR_VIEWMODEL_CLASS
-                            + "#[" + Constants.THEME_APPLY_CHECK_METHOD_18PRO
-                            + ", " + Constants.THEME_APPLY_CHECK_METHOD_OS4
-                            + ", " + Constants.THEME_APPLY_CHECK_METHOD + "]");
+                    "Hook target missing: " + Constants.THEME_REAR_VIEWMODEL_CLASS + "#(List)boolean");
             return;
         }
         module.hookMethodIfPresent(
@@ -193,15 +178,16 @@ public final class ThemeManagerHooks {
             return;
         }
 
+        // 参数改写：唯一的 (Request, LinkedHashMap, String)Request。
+        Method rewrite = TargetMembers.uniqueMethod(
+                interceptorClass, requestClass, requestClass, java.util.LinkedHashMap.class, String.class);
+        if (rewrite == null) {
+            module.log(Log.WARN, Constants.LOG_TAG, "Theme network rewrite method missing");
+            return;
+        }
         module.hookMethodIfPresent(
-                findDeclaredMethod(
-                        interceptorClass,
-                        Constants.THEME_NETWORK_REWRITE_METHOD,
-                        requestClass,
-                        java.util.LinkedHashMap.class,
-                        String.class),
-                Constants.THEME_PARAM_INTERCEPTOR_CLASS + "#"
-                        + Constants.THEME_NETWORK_REWRITE_METHOD,
+                rewrite,
+                Constants.THEME_PARAM_INTERCEPTOR_CLASS + "#" + rewrite.getName(),
                 chain -> {
                     if (!PrefsBridge.shouldEnable18ProFeatures(module)) return chain.proceed();
                     Object request = chain.getArgs().isEmpty() ? null : chain.getArgs().get(0);
@@ -237,12 +223,8 @@ public final class ThemeManagerHooks {
     @NonNull
     private String summarizeThemeNetworkRequest(@Nullable Object request, @Nullable Object params) {
         String path = asString(callMethodResolvedByTarget(request, ThemeMethodTargets.REQUEST_URL));
-        String url = stripQueryAndFragment(String.valueOf(callMethodQuietly(request, "url")));
-        String requestFlag = asString(callMethodQuietly(
-                request, "s", Constants.THEME_AI_APP_REQUEST_FLAG_HEADER));
-        return "path=" + path
-                + ", url=" + clipForLog(url, 240)
-                + ", request_flag=" + requestFlag
+        return "path=" + clipForLog(stripQueryAndFragment(path), 240)
+                + ", request_flag=" + themeRequestFlag(request)
                 + ", params=" + summarizeThemeNetworkParams(params);
     }
 
@@ -283,14 +265,21 @@ public final class ThemeManagerHooks {
     @Nullable
     private String themeRequestPathOrUrl(@Nullable Object request) {
         String raw = asString(callMethodResolvedByTarget(request, ThemeMethodTargets.REQUEST_URL));
-        if (!isEmpty(raw)) return raw;
-        raw = String.valueOf(callMethodQuietly(request, "url"));
         return isEmpty(raw) ? null : raw;
     }
 
+    /** okhttp Request 的请求头读取：唯一的 (String)String。 */
     @Nullable
     private String themeRequestFlag(@Nullable Object request) {
-        return asString(callMethodResolved(request, String.class, "s", Constants.THEME_AI_APP_REQUEST_FLAG_HEADER));
+        if (request == null) return null;
+        Method header = TargetMembers.uniqueMethod(request.getClass(), String.class, String.class);
+        if (header == null) return null;
+        try {
+            header.setAccessible(true);
+            return asString(header.invoke(request, Constants.THEME_AI_APP_REQUEST_FLAG_HEADER));
+        } catch (Throwable e) {
+            return null;
+        }
     }
 
     public void installThemeLegacyDownloadHook(@NonNull ClassLoader classLoader) {
@@ -300,15 +289,15 @@ public final class ThemeManagerHooks {
             module.log(Log.WARN, Constants.LOG_TAG, "Theme legacy download hook target missing");
             return;
         }
-        String downloadMethodName = TargetMembers.methodName(
-                TargetMembers.resolveMethod(
-                        networkHelperClass, String.class,
-                        new Class<?>[]{requestUrlClass}, "f7l8"), "f7l8");
+        // 下载请求：唯一的 (RequestUrl)String。
+        Method download = TargetMembers.uniqueMethod(networkHelperClass, String.class, requestUrlClass);
+        if (download == null) {
+            module.log(Log.WARN, Constants.LOG_TAG, "Theme legacy download method missing");
+            return;
+        }
         module.hookMethodIfPresent(
-                networkHelperClass,
-                downloadMethodName,
-                new Class[]{requestUrlClass},
-                Constants.THEME_NETWORK_HELPER_CLASS + "#" + downloadMethodName,
+                download,
+                Constants.THEME_NETWORK_HELPER_CLASS + "#" + download.getName(),
                 chain -> {
                     if (!PrefsBridge.shouldEnable18ProFeatures(module)) return chain.proceed();
                     Object requestUrl = chain.getArgs().isEmpty() ? null : chain.getArgs().get(0);
@@ -485,15 +474,14 @@ public final class ThemeManagerHooks {
                             + " com.rearScreen.helper.RearScreenBiometricHelper");
             return;
         }
-        Method method = TargetMembers.resolveMethod(
-                helper, int.class, new Class<?>[]{Context.class}, "k");
-        if (method == null || method.getReturnType() != int.class
-                || !java.lang.reflect.Modifier.isStatic(method.getModifiers())) {
+        // 已录入人脸数：唯一的静态 (Context)int。
+        Method method = TargetMembers.uniqueMethod(helper, int.class, Context.class);
+        if (method == null || !java.lang.reflect.Modifier.isStatic(method.getModifiers())) {
             module.log(Log.WARN, Constants.LOG_TAG,
-                    "Face enrollment hook signature mismatch: k(android.content.Context):int");
+                    "Face enrollment hook target missing: static (Context)int");
             return;
         }
-        boolean installed = module.hookMethodIfPresent(method, "RearScreenBiometricHelper#k", chain -> {
+        boolean installed = module.hookMethodIfPresent(method, "RearScreenBiometricHelper#" + method.getName(), chain -> {
             Object original = chain.proceed();
             if (!(original instanceof Integer count) || count > 0
                     || !PrefsBridge.shouldFixFaceEnrollment(module)) return original;
@@ -573,25 +561,23 @@ public final class ThemeManagerHooks {
         );
     }
 
+    /** 应用入口：唯一的 (boolean isUpdate, 列表条目, ...) 方法；不唯一时不挂。 */
     @Nullable
     private static Method findAiCompanionApplyEntry(
             @NonNull Class<?> companionClass, @NonNull Class<?> itemClass) {
-        Method signatureMatch = null;
+        Method found = null;
         for (Method method : companionClass.getDeclaredMethods()) {
+            if (method.isBridge() || method.isSynthetic()) continue;
             Class<?>[] parameterTypes = method.getParameterTypes();
             if (parameterTypes.length < 3
                     || parameterTypes[0] != boolean.class
                     || parameterTypes[1] != itemClass) {
                 continue;
             }
-            if (Constants.THEME_REAR_APPLY_ENTRY_METHOD.equals(method.getName())) {
-                return method;
-            }
-            if (signatureMatch == null) {
-                signatureMatch = method;
-            }
+            if (found != null) return null;
+            found = method;
         }
-        return signatureMatch;
+        return found;
     }
 
     private boolean isAiCompanionItem(@NonNull Object bean) {
@@ -617,24 +603,7 @@ public final class ThemeManagerHooks {
             if (isEmpty(resId)) {
                 return null;
             }
-            Class<?> managerClass = findClass(
-                    Constants.THEME_REAR_DATA_MANAGER_CLASS, classLoader);
-            if (managerClass == null) {
-                return null;
-            }
-            Field companionField = findStaticCompanionField(
-                    managerClass, Constants.THEME_REAR_DATA_MANAGER_COMPANION_FIELD);
-            if (companionField == null) {
-                return null;
-            }
-            companionField.setAccessible(true);
-            Object companion = companionField.get(null);
-            if (companion == null) {
-                return null;
-            }
-            Object manager = callMethod(
-                    companion, Constants.THEME_REAR_DATA_MANAGER_GET_INSTANCE_METHOD);
-            List<?> items = callRearListGetter(manager);
+            List<?> items = ThemeRearList.appliedItems(classLoader, ThemeRearList.manager(classLoader));
             if (items == null) {
                 return null;
             }
@@ -713,17 +682,11 @@ public final class ThemeManagerHooks {
     }
 
     public void installRearScreenPersonalizationPresetHook(@NonNull ClassLoader classLoader) {
-        Class<?> settingHelperCompanionClass = findClass(
-                Constants.THEME_SETTING_HELPER_COMPANION_CLASS, classLoader);
-        if (settingHelperCompanionClass != null) {
-            Method cmfMethod = TargetResolver.resolveMethod(
-                    classLoader, ThemeMethodTargets.SETTING_HELPER_CMF);
-            String cmfLabel = Constants.THEME_SETTING_HELPER_COMPANION_CLASS
-                    + "#" + (cmfMethod != null ? cmfMethod.getName() : "zy");
+        Method cmfMethod = TargetResolver.resolveMethod(classLoader, ThemeMethodTargets.SETTING_HELPER_CMF);
+        if (cmfMethod != null) {
             module.hookMethodIfPresent(
-                    cmfMethod != null ? cmfMethod
-                            : findDeclaredMethod(settingHelperCompanionClass, "zy"),
-                    cmfLabel,
+                    cmfMethod,
+                    Constants.THEME_SETTING_HELPER_COMPANION_CLASS + "#" + cmfMethod.getName(),
                     chain -> {
                         Object result = chain.proceed();
                         if (!PrefsBridge.shouldEnable18ProFeatures(module)) return result;
@@ -732,45 +695,28 @@ public final class ThemeManagerHooks {
                     }
             );
         } else {
-            module.log(Log.DEBUG, Constants.LOG_TAG,
-                    "Rear personalization CMF hook target missing: "
-                            + Constants.THEME_SETTING_HELPER_COMPANION_CLASS);
+            module.log(Log.DEBUG, Constants.LOG_TAG, "Rear personalization CMF hook target missing");
         }
 
-        Class<?> miuiUtilsClass = findClass(Constants.THEME_MIUI_UTILS_CLASS, classLoader);
-        if (miuiUtilsClass != null) {
-            Method isRearMethod = TargetResolver.resolveMethod(
-                    classLoader, ThemeMethodTargets.MIUI_UTILS_IS_REAR);
-            String isRearLabel = Constants.THEME_MIUI_UTILS_CLASS
-                    + "#" + (isRearMethod != null ? isRearMethod.getName() : "zurt");
+        Method isRearMethod = TargetResolver.resolveMethod(classLoader, ThemeMethodTargets.MIUI_UTILS_IS_REAR);
+        if (isRearMethod != null) {
             module.hookMethodIfPresent(
-                    isRearMethod != null ? isRearMethod
-                            : findDeclaredMethod(miuiUtilsClass, "zurt"),
-                    isRearLabel,
+                    isRearMethod,
+                    Constants.THEME_MIUI_UTILS_CLASS + "#" + isRearMethod.getName(),
                     chain -> PrefsBridge.shouldEnable18ProFeatures(module) ? false : chain.proceed()
             );
         } else {
-            module.log(Log.DEBUG, Constants.LOG_TAG,
-                    "Rear personalization version hook target missing: "
-                            + Constants.THEME_MIUI_UTILS_CLASS);
+            module.log(Log.DEBUG, Constants.LOG_TAG, "Rear personalization version hook target missing");
         }
 
-        Class<?> repositoryClass = findClass(
-                Constants.THEME_REAR_PRESET_REPOSITORY_CLASS, classLoader);
-        Class<?> continuationClass = findClass("kotlin.coroutines.Continuation", classLoader);
-        if (repositoryClass == null || continuationClass == null) {
-            module.log(Log.DEBUG, Constants.LOG_TAG,
-                    "Rear personalization preset hook target missing: "
-                            + Constants.THEME_REAR_PRESET_REPOSITORY_CLASS);
+        Method presetMethod = TargetResolver.resolveMethod(classLoader, ThemeMethodTargets.PRESET_REPOSITORY_LIST);
+        if (presetMethod == null) {
+            module.log(Log.DEBUG, Constants.LOG_TAG, "Rear personalization preset hook target missing");
             return;
         }
-        Method presetMethod = TargetResolver.resolveMethod(
-                classLoader, ThemeMethodTargets.PRESET_REPOSITORY_LIST);
-        String presetMethodName = TargetMembers.methodName(presetMethod, "k");
         module.hookMethodIfPresent(
-                presetMethod != null ? presetMethod
-                        : findDeclaredMethod(repositoryClass, presetMethodName, new Class[]{continuationClass}),
-                Constants.THEME_REAR_PRESET_REPOSITORY_CLASS + "#" + presetMethodName,
+                presetMethod,
+                Constants.THEME_REAR_PRESET_REPOSITORY_CLASS + "#" + presetMethod.getName(),
                 chain -> {
                     Object result = chain.proceed();
                     if (!PrefsBridge.shouldEnable18ProFeatures(module)) return result;
@@ -840,11 +786,11 @@ public final class ThemeManagerHooks {
         if (!new File(path, "rearScreen.json").isFile()) return Collections.emptyList();
         ArrayList<Object> parsed = new ArrayList<>();
         try {
-            String parseMethodName = TargetMembers.methodName(
-                    TargetMembers.resolveMethod(
-                            repository.getClass(), List.class,
-                            new Class<?>[]{ArrayList.class, String.class}, "zurt"), "zurt");
-            Object value = callMethodCompatible(repository, parseMethodName, parsed, path);
+            // 模板解析：唯一的 (ArrayList, String)List。
+            Method parse = TargetMembers.uniqueMethod(repository.getClass(), List.class, ArrayList.class, String.class);
+            if (parse == null) return Collections.emptyList();
+            parse.setAccessible(true);
+            Object value = parse.invoke(repository, parsed, path);
             return value instanceof List<?> list ? list : parsed;
         } catch (Throwable e) {
             module.log(Log.WARN, Constants.LOG_TAG,
@@ -941,15 +887,15 @@ public final class ThemeManagerHooks {
             return;
         }
 
-        String entryConfigMethodName = TargetMembers.methodName(
-                TargetMembers.resolveMethod(
-                        entryConfigCompanionClass, List.class,
-                        new Class<?>[]{Context.class}, "k"), "k");
+        // 背屏设置页入口列表：唯一的 (Context)List。
+        Method entryConfig = TargetMembers.uniqueMethod(entryConfigCompanionClass, List.class, Context.class);
+        if (entryConfig == null) {
+            module.log(Log.WARN, Constants.LOG_TAG, "Theme settings entry config method missing");
+            return;
+        }
         module.hookMethodIfPresent(
-                entryConfigCompanionClass,
-                entryConfigMethodName,
-                new Class[]{Context.class},
-                Constants.THEME_ENTRY_CONFIG_COMPANION_CLASS + "#" + entryConfigMethodName,
+                entryConfig,
+                Constants.THEME_ENTRY_CONFIG_COMPANION_CLASS + "#" + entryConfig.getName(),
                 chain -> {
                     Object result = chain.proceed();
                     boolean showModuleShortcut = PrefsBridge.shouldShowThemeSettingsShortcut(module);
@@ -1006,65 +952,23 @@ public final class ThemeManagerHooks {
         );
     }
 
+    /** 背屏设置模块与 AI 应用控制器里「是否显示 AI 入口」：各自类里唯一的 ()boolean。 */
     public void installThemeSettingsAiVisibilityHooks(@NonNull ClassLoader classLoader) {
-        hookBooleanTrueIfPresent(
-                classLoader,
-                Constants.THEME_REAR_SCREEN_SETTING_MODULE_COMPANION_CLASS,
-                "k");
-        hookBooleanTrueIfPresent(
-                classLoader,
-                Constants.THEME_REAR_SCREEN_AI_APP_CONTROLLER_CLASS,
-                "k");
+        hookOnlyBooleanTrue(classLoader, Constants.THEME_REAR_SCREEN_SETTING_MODULE_COMPANION_CLASS);
+        hookOnlyBooleanTrue(classLoader, Constants.THEME_REAR_SCREEN_AI_APP_CONTROLLER_CLASS);
     }
 
-    private void hookBooleanTrueIfPresent(
-            @NonNull ClassLoader classLoader,
-            @NonNull String className,
-            @NonNull String methodName
-    ) {
+    private void hookOnlyBooleanTrue(@NonNull ClassLoader classLoader, @NonNull String className) {
         Class<?> targetClass = findClass(className, classLoader);
-        if (targetClass == null) {
+        Method method = targetClass == null ? null : TargetMembers.uniqueNoArgMethod(targetClass, boolean.class);
+        if (method == null) {
             module.log(Log.DEBUG, Constants.LOG_TAG, "AI entry hook target missing: " + className);
             return;
         }
-        module.hookBooleanTrueIfPresent(targetClass, className, methodName);
-    }
-
-    private void hookStringReturnIfPresent(
-            @NonNull ClassLoader classLoader,
-            @NonNull String className,
-            @NonNull String methodName,
-            @NonNull String value
-    ) {
-        hookStringReturnIfPresent(
-                classLoader,
-                className,
-                methodName,
-                value,
-                () -> PrefsBridge.shouldEnable18ProFeatures(module));
-    }
-
-    private void hookStringReturnIfPresent(
-            @NonNull ClassLoader classLoader,
-            @NonNull String className,
-            @NonNull String methodName,
-            @NonNull String value,
-            @NonNull BooleanSupplier enabled
-    ) {
-        Class<?> targetClass = findClass(className, classLoader);
-        if (targetClass == null) {
-            module.log(Log.DEBUG, Constants.LOG_TAG, "String hook target missing: " + className);
-            return;
-        }
-        String resolved = TargetMembers.methodName(
-                TargetMembers.resolveNoArgMethod(targetClass, String.class, methodName),
-                methodName);
         module.hookMethodIfPresent(
-                targetClass,
-                resolved,
-                new Class[]{},
-                className + "#" + resolved,
-                chain -> enabled.getAsBoolean() ? value : chain.proceed()
+                method,
+                className + "#" + method.getName(),
+                chain -> PrefsBridge.shouldEnable18ProFeatures(module) ? true : chain.proceed()
         );
     }
 
@@ -1077,8 +981,7 @@ public final class ThemeManagerHooks {
     ) {
         Method method = TargetResolver.resolveMethod(classLoader, target);
         if (method == null) {
-            module.log(Log.DEBUG, Constants.LOG_TAG,
-                    "String hook target missing: " + target.getOwnerClass() + "#" + target.getFallbackName());
+            module.log(Log.DEBUG, Constants.LOG_TAG, "String hook target missing: " + target.getId());
             return;
         }
         module.hookMethodIfPresent(
@@ -1095,8 +998,7 @@ public final class ThemeManagerHooks {
     ) {
         Method method = TargetResolver.resolveMethod(classLoader, target);
         if (method == null) {
-            module.log(Log.DEBUG, Constants.LOG_TAG,
-                    "Boolean hook target missing: " + target.getOwnerClass() + "#" + target.getFallbackName());
+            module.log(Log.DEBUG, Constants.LOG_TAG, "Boolean hook target missing: " + target.getId());
             return;
         }
         module.hookMethodIfPresent(
@@ -1123,7 +1025,7 @@ public final class ThemeManagerHooks {
 
         List<String> keys = new ArrayList<>();
         for (Object item : rawList) {
-            Object key = callNoArgMethodResolved(item, String.class, "g");
+            Object key = controllerKey(item);
             // 与 rawList 一一对齐（取不到 key 的条目占 null 位），算出的下标才能直接用于 rawList。
             keys.add(key instanceof String ? (String) key : null);
         }
@@ -1173,10 +1075,34 @@ public final class ThemeManagerHooks {
 
     private boolean containsControllerKey(@NonNull List<?> list, @NonNull String expectedKey) {
         for (Object item : list) {
-            Object key = callNoArgMethodResolved(item, String.class, "g");
+            Object key = controllerKey(item);
             if (expectedKey.equals(key)) return true;
         }
         return false;
+    }
+
+    /** 设置项控制器的 key：控制器基类里唯一的抽象 ()String，由各个子类实现。 */
+    @Nullable
+    private static String controllerKey(@Nullable Object controller) {
+        if (controller == null) return null;
+        Method keyMethod = null;
+        for (Class<?> c = controller.getClass(); c != null && keyMethod == null; c = c.getSuperclass()) {
+            if (!Constants.THEME_BASE_PREFERENCE_CONTROLLER_CLASS.equals(c.getName())) continue;
+            for (Method m : c.getDeclaredMethods()) {
+                if (!java.lang.reflect.Modifier.isAbstract(m.getModifiers())
+                        || m.getParameterCount() != 0 || m.getReturnType() != String.class) continue;
+                if (keyMethod != null) return null;
+                keyMethod = m;
+            }
+        }
+        if (keyMethod == null) return null;
+        try {
+            keyMethod.setAccessible(true);
+            Object key = keyMethod.invoke(controller);
+            return key instanceof String ? (String) key : null;
+        } catch (Throwable e) {
+            return null;
+        }
     }
 
     @Nullable
@@ -1194,20 +1120,16 @@ public final class ThemeManagerHooks {
             Constructor<?> constructor = controllerClass.getDeclaredConstructor(Context.class);
             constructor.setAccessible(true);
             Object controller = constructor.newInstance(context);
-            boolean fieldsReady = setFirstFieldValue(
-                    controller,
-                    new String[]{
-                            Constants.THEME_BASE_CONTROLLER_TITLE_FIELD_18PRO,
-                            Constants.THEME_BASE_CONTROLLER_TITLE_FIELD
-                    },
-                    title)
-                    && setFirstFieldValue(
-                    controller,
-                    new String[]{
-                            Constants.THEME_USER_GUIDE_INTENT_FIELD_18PRO,
-                            Constants.THEME_USER_GUIDE_INTENT_FIELD
-                    },
-                    intent);
+            // 「使用指南」控制器自己声明的唯一 String（标题）与唯一 Intent（跳转目标）字段。
+            Field titleField = TargetMembers.uniqueFieldOfType(controllerClass, String.class);
+            Field intentField = TargetMembers.uniqueFieldOfType(controllerClass, Intent.class);
+            boolean fieldsReady = titleField != null && intentField != null;
+            if (fieldsReady) {
+                titleField.setAccessible(true);
+                intentField.setAccessible(true);
+                titleField.set(controller, title);
+                intentField.set(controller, intent);
+            }
             if (!fieldsReady) {
                 module.log(Log.WARN, Constants.LOG_TAG,
                         "Theme settings shortcut fields missing: "
@@ -1233,12 +1155,7 @@ public final class ThemeManagerHooks {
 
     @Nullable
     private List<?> getThemeSettingsAdapterData(@Nullable Object adapter) {
-        Object data = getFieldValue(adapter, Constants.THEME_REAR_SETTING_ADAPTER_DATA_FIELD_18PRO);
-        if (!isThemeSettingsControllerList(data)) {
-            data = getFieldValue(adapter, Constants.THEME_REAR_SETTING_ADAPTER_DATA_FIELD);
-        }
-        if (isThemeSettingsControllerList(data)) return (List<?>) data;
-
+        // 适配器里装着设置项控制器的那个 List 字段：按内容判断，不看字段名。
         if (adapter == null) return null;
         Class<?> owner = adapter.getClass();
         while (owner != null) {
@@ -1263,7 +1180,7 @@ public final class ThemeManagerHooks {
         boolean hasKnownRearScreenEntry = false;
         for (Object item : list) {
             if (themeSettingsShortcutControllers.contains(item)) return true;
-            Object key = callNoArgMethodResolved(item, String.class, "g");
+            Object key = controllerKey(item);
             if ("user_guide".equals(key) || "serve_assistant".equals(key)) {
                 hasKnownRearScreenEntry = true;
             }
@@ -1419,7 +1336,6 @@ public final class ThemeManagerHooks {
                     appIndex.syncAiGeneratedAppCardsToSubscreenIndex();
                     if (PrefsBridge.shouldFixRearScreenApply(module)) {
                         resourceRepair.grantRearScreenRuntimeAccess();
-                        resourceRepair.repairAiMateSnapshots();
                         if (chain.getThisObject() instanceof Activity activity) {
                             runThemeDatabaseSelectionSync(activity, classLoader);
                         }
@@ -1437,7 +1353,6 @@ public final class ThemeManagerHooks {
                     appIndex.syncAiGeneratedAppCardsToSubscreenIndex();
                     if (PrefsBridge.shouldFixRearScreenApply(module)) {
                         resourceRepair.grantRearScreenRuntimeAccess();
-                        resourceRepair.repairAiMateSnapshots();
                         if (chain.getThisObject() instanceof Activity activity) {
                             runThemeDatabaseSelectionSync(activity, classLoader);
                         }
@@ -1464,21 +1379,47 @@ public final class ThemeManagerHooks {
      *       找不到就静默跳过，于是标志位一旦置 true 就再也回不来。</li>
      *   <li><b>不能用单个 boolean。</b>列表页打开详情页时，列表页的 onStop 会晚于详情页的
      *       onResume，简单开关会被交错顺序反转。改成「活跃 AI 页面实例集合」，集合清空才算离开。</li>
-     *   <li><b>进入钩子只能挂本类声明的。</b>退出钩子挂父类是安全的（不在集合里的实例删了等于没删），
-     *       但若把父类的 onResume 拿来当进入钩子，主题商店每个 Activity 都会被塞进集合，恒定常开。</li>
+     *   <li><b>进入钩子挂到父类时必须按实例类名过滤。</b>退出钩子挂父类是安全的（不在集合里的实例删了等于没删）；
+     *       进入钩子若直接用父类的 onResume，主题商店每个 Activity 都会被塞进集合，恒定常开，
+     *       所以只有实例类属于 AI 流程页面时才登记。</li>
      * </ol>
      */
     public void installThemeAiAppIndexSyncHooks(@NonNull ClassLoader classLoader) {
         boolean anyTarget = false;
+        Set<Method> resumeHooks = new java.util.HashSet<>();
         for (String candidate : Constants.THEME_AI_APP_FLOW_ACTIVITIES) {
             Class<?> activityClass = findClass(candidate, classLoader);
             if (activityClass == null) continue;
             anyTarget = true;
             installThemeAiAppLifecycleHooks(activityClass);
+            // 进入：页面自己或父类里第一个声明的 onResume。几个 AI 页面只声明了 onCreate，
+            // 回到它们时走的是公共基类的 onResume；共用的方法只挂一次，进 hook 再按实例类名过滤。
+            Method resume = findLifecycleHandlerInHierarchy(activityClass, new String[]{"onResume"});
+            if (resume != null && resumeHooks.add(resume)) {
+                module.hookMethodIfPresent(
+                        resume,
+                        resume.getDeclaringClass().getName() + "#onResume (AI flow)",
+                        chain -> {
+                            Object activity = chain.getThisObject();
+                            if (activity != null && isThemeAiAppFlowActivity(activity.getClass())) {
+                                markThemeAiAppFlowVisible(activity, true);
+                                appIndex.syncAiGeneratedAppCardsToSubscreenIndex();
+                            }
+                            return chain.proceed();
+                        }
+                );
+            }
         }
         if (!anyTarget) {
             module.log(Log.DEBUG, Constants.LOG_TAG, "Theme AI app index sync target missing");
         }
+    }
+
+    private static boolean isThemeAiAppFlowActivity(@NonNull Class<?> type) {
+        for (String name : Constants.THEME_AI_APP_FLOW_ACTIVITIES) {
+            if (name.equals(type.getName())) return true;
+        }
+        return false;
     }
 
     private void installThemeAiAppLifecycleHooks(@NonNull Class<?> activityClass) {
@@ -1504,17 +1445,6 @@ public final class ThemeManagerHooks {
                 "onCreate",
                 new Class[]{Bundle.class},
                 activityClass.getName() + "#onCreate",
-                chain -> {
-                    markThemeAiAppFlowVisible(chain.getThisObject(), true);
-                    appIndex.syncAiGeneratedAppCardsToSubscreenIndex();
-                    return chain.proceed();
-                }
-        );
-        module.hookMethodIfPresent(
-                activityClass,
-                "onResume",
-                new Class[]{},
-                activityClass.getName() + "#onResume",
                 chain -> {
                     markThemeAiAppFlowVisible(chain.getThisObject(), true);
                     appIndex.syncAiGeneratedAppCardsToSubscreenIndex();
@@ -1626,18 +1556,9 @@ public final class ThemeManagerHooks {
             int selectedId
     ) {
         try {
-            Class<?> managerClass = findClass(Constants.THEME_REAR_DATA_MANAGER_CLASS, classLoader);
-            if (managerClass == null) return false;
-            Field companionField = findStaticCompanionField(
-                    managerClass, Constants.THEME_REAR_DATA_MANAGER_COMPANION_FIELD);
-            if (companionField == null) return false;
-            companionField.setAccessible(true);
-            Object companion = companionField.get(null);
-            Object manager = companion != null
-                    ? callMethod(companion, Constants.THEME_REAR_DATA_MANAGER_GET_INSTANCE_METHOD)
-                    : null;
+            Object manager = ThemeRearList.manager(classLoader);
             if (manager == null) return false;
-            List<?> items = callRearListGetter(manager);
+            List<?> items = ThemeRearList.appliedItems(classLoader, manager);
             if (items == null) return false;
 
             Object selectedItem = null;
@@ -1664,7 +1585,7 @@ public final class ThemeManagerHooks {
             if (maxPosition == Integer.MAX_VALUE) return false;
             int promotedPosition = maxPosition + 1;
             callMethod(selectedItem, "setPosition", promotedPosition);
-            callMethod(manager, Constants.THEME_REAR_DATA_MANAGER_UPSERT_METHOD, selectedItem);
+            if (!ThemeRearList.persist(classLoader, manager, selectedItem)) return false;
             module.log(Log.INFO, Constants.LOG_TAG,
                     "Synced Theme DB to rear selection: id=" + selectedId
                             + ", position=" + selectedPosition + "->" + promotedPosition);

@@ -17,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import hook.HyperBackscreen.app.ModuleApp;
 import hook.HyperBackscreen.common.Constants;
+import hook.HyperBackscreen.common.NativeRearFeatures;
 import hook.HyperBackscreen.common.RearDesktopAppList;
 import hook.HyperBackscreen.common.RearDesktopPolicy;
 import hook.HyperBackscreen.common.RearScreenSchedule;
@@ -1079,7 +1080,9 @@ public final class PrefsBridge {
         return true;
     }
 
+    /** 系统已原生支持 18 Pro 系列背屏功能时，所有解锁 hook 都交还给系统。 */
     public static boolean shouldEnable18ProFeatures(@NonNull XposedModule module) {
+        if (NativeRearFeatures.isNative()) return false;
         return readForHook(module, Constants.KEY_ENABLE_18_PRO_FEATURES, DEFAULT_ENABLE_18_PRO_FEATURES);
     }
 

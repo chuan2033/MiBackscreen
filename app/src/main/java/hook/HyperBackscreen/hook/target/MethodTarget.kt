@@ -25,16 +25,15 @@ internal class InvokeMethodSpec(
  * [usingNumbers] 是数值常量判据：方法体里必须出现这些常量。留空表示不用数值判据。
  * [invokeMethodSpecs] 是被调方法判据：方法体里必须调用符合规格的方法。
  * 留空表示不用被调方法判据。
- * [pickFirstWhenAmbiguous] 为 true 时，结构命中多个（已知等价别名方法）则取
- * [fallbackName] 同名命中，否则取字典序第一个；默认 false，命中多个视为失败。
- * [fallbackName] 是 DexKit 不可用或判据失配时的兜底混淆名，保持旧版本行为。
+ * [pickFirstWhenAmbiguous] 为 true 时，结构命中多个（已知等价别名方法）取字典序第一个；
+ * 默认 false，命中多个视为失败。
+ * 没有按名字兜底：DexKit 不可用或判据失配时定位失败，调用方跳过安装。
  */
 internal class MethodTarget(
     val id: String,
     val ownerClass: String,
     val returnType: String?,
     val parameterTypes: List<String>,
-    val fallbackName: String,
     val bodyStrings: List<String> = emptyList(),
     val usingFieldDescriptors: List<String> = emptyList(),
     val usingFieldTypes: List<FieldTypeAnchor> = emptyList(),

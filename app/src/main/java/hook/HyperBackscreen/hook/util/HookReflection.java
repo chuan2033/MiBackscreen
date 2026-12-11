@@ -73,22 +73,6 @@ public final class HookReflection {
         }
     }
 
-    @Nullable
-    public static Field findStaticCompanionField(Class<?> owner, String preferredName) {
-        try {
-            return owner.getDeclaredField(preferredName);
-        } catch (NoSuchFieldException ignored) {
-            String companionClassName = owner.getName() + "$Companion";
-            for (Field field : owner.getDeclaredFields()) {
-                if (java.lang.reflect.Modifier.isStatic(field.getModifiers())
-                        && companionClassName.equals(field.getType().getName())) {
-                    return field;
-                }
-            }
-            return null;
-        }
-    }
-
     public static void grantThemeResourceAssetAccess(@NonNull File file) {
         grantThemeResourceDirectoryAccess(file.getParentFile());
         if (!file.exists()) {
@@ -231,55 +215,6 @@ public final class HookReflection {
         return false;
     }
 
-    @Nullable
-    public static Object getFieldValueByType(
-            @Nullable Object target,
-            @NonNull Class<?> expectedType,
-            @NonNull String... fieldNames
-    ) {
-        for (String fieldName : fieldNames) {
-            Object value = getFieldValue(target, fieldName);
-            if (expectedType.isInstance(value)) {
-                return value;
-            }
-        }
-        return null;
-    }
-
-    /** 混淆字段名逐版本重排，按候选顺序写入第一个真实存在的字段。 */
-    public static boolean setFirstFieldValue(
-            @Nullable Object target,
-            @NonNull String[] fieldNames,
-            @NonNull Object value
-    ) {
-        for (String fieldName : fieldNames) {
-            if (setFieldValue(target, fieldName, value)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * 「我的背屏」列表取值方法逐版本改名，按候选顺序取第一个返回非空列表的方法。
-     */
-    @Nullable
-    public static List<?> callRearListGetter(@Nullable Object manager) {
-        if (manager == null) return null;
-        String[] methodNames = {
-                Constants.THEME_REAR_DATA_MANAGER_GET_LIST_METHOD_18PRO,
-                Constants.THEME_REAR_DATA_MANAGER_GET_LIST_METHOD_FALLBACK,
-                Constants.THEME_REAR_DATA_MANAGER_GET_LIST_METHOD
-        };
-        for (String methodName : methodNames) {
-            Object value = callMethodQuietly(manager, methodName);
-            if (value instanceof List<?> items && !items.isEmpty()) {
-                return items;
-            }
-        }
-        return null;
-    }
-
     public static Object callMethod(Object target, String method, Object... args) throws Throwable {
         Class<?>[] paramTypes = new Class[args.length];
         for (int i = 0; i < args.length; i++) {
@@ -322,45 +257,6 @@ public final class HookReflection {
         if (target == null) return null;
         try {
             return callMethod(target, method);
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    /**
-     * 按返回类型结构定位无参方法并调用；不唯一或未命中时回退到指定混淆名。
-     */
-    @Nullable
-    public static Object callNoArgMethodResolved(
-            @Nullable Object target, @NonNull Class<?> returnType, @NonNull String fallbackName) {
-        if (target == null) return null;
-        Method method = TargetMembers.resolveNoArgMethod(target.getClass(), returnType, fallbackName);
-        if (method == null) return null;
-        try {
-            return method.invoke(target);
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    /**
-     * 按签名结构定位方法并调用；不唯一或未命中时回退到指定混淆名。
-     */
-    @Nullable
-    public static Object callMethodResolved(
-            @Nullable Object target,
-            @Nullable Class<?> returnType,
-            @NonNull String fallbackName,
-            Object... args) {
-        if (target == null) return null;
-        Class<?>[] paramTypes = new Class<?>[args.length];
-        for (int i = 0; i < args.length; i++) {
-            paramTypes[i] = args[i] != null ? args[i].getClass() : Object.class;
-        }
-        Method method = TargetMembers.resolveMethod(target.getClass(), returnType, paramTypes, fallbackName);
-        if (method == null) return null;
-        try {
-            return method.invoke(target, args);
         } catch (Throwable ignored) {
             return null;
         }
@@ -437,21 +333,6 @@ public final class HookReflection {
         return Void.class;
     }
 
-    public static String getStaticStringField(ClassLoader classLoader, String className, String fieldName) {
-        try {
-            Class<?> clazz = Class.forName(className, false, classLoader);
-            Field field = clazz.getDeclaredField(fieldName);
-            field.setAccessible(true);
-            Object value = field.get(null);
-            if (value instanceof String) {
-                return (String) value;
-            }
-            return null;
-        } catch (Throwable e) {
-            return null;
-        }
-    }
-
     @Nullable
     public static Object defaultReturnFor(@NonNull Class<?> type, @Nullable Object preferred) {
         if (type == void.class || type == Void.class) return null;
@@ -487,40 +368,6 @@ public final class HookReflection {
             if (targetClass != null) {
                 return targetClass;
             }
-        }
-        return null;
-    }
-
-    @Nullable
-    public static Method findFirstDeclaredMethod(
-            @NonNull Class<?> targetClass,
-            @NonNull Class<?>[] parameterTypes,
-            @NonNull String... methodNames
-    ) {
-        for (String methodName : methodNames) {
-            Method method = findDeclaredMethod(targetClass, methodName, parameterTypes);
-            if (method != null) {
-                return method;
-            }
-        }
-        return null;
-    }
-
-    @Nullable
-    public static Method findDeclaredMethodWithFirstParam(
-            @NonNull Class<?> targetClass,
-            @NonNull String methodName,
-            @NonNull Class<?> firstParameterType
-    ) {
-        for (Method method : targetClass.getDeclaredMethods()) {
-            Class<?>[] parameterTypes = method.getParameterTypes();
-            if (parameterTypes.length == 0
-                    || !parameterTypes[0].equals(firstParameterType)
-                    || !method.getName().equals(methodName)) {
-                continue;
-            }
-            method.setAccessible(true);
-            return method;
         }
         return null;
     }

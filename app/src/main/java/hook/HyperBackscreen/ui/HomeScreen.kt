@@ -56,7 +56,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import hook.HyperBackscreen.common.NativeRearFeatures
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
@@ -330,10 +334,14 @@ internal fun HomeScreen(
     val musicWidgetWhitelistActive = remember(musicWidgetWhitelistPackages) {
         PackageListCodec.parse(musicWidgetWhitelistPackages).isNotEmpty()
     }
+    // 系统已原生支持 18 Pro 系列背屏功能时，解锁开关置灰且不计入开启数。
+    val native18ProFeatures by produceState(initialValue = false) {
+        value = withContext(Dispatchers.IO) { NativeRearFeatures.isNative() }
+    }
     val enabledFunctionCount = countEnabledFunctions(
         enableBatteryRing = enableBatteryRing,
         batteryRingSupported = BatteryRingGeometry.isCalibratedDevice(Build.DEVICE),
-        enable18ProFeatures = enable18ProFeatures,
+        enable18ProFeatures = enable18ProFeatures && !native18ProFeatures,
         disableLongPress = disableLongPress,
         removeWallpaperLimit = removeWallpaperLimit,
         removeAppCardLimit = removeAppCardLimit,
@@ -342,7 +350,7 @@ internal fun HomeScreen(
                 || rearScreenSchedule.enabled,
         keepRearScreenOnInGame = keepRearScreenOnInGame,
         fixRearScreenApply = fixRearScreenApply,
-        faceEnrollmentCompat = faceEnrollmentCompat,
+        faceEnrollmentCompat = faceEnrollmentCompat && !native18ProFeatures,
         disableRearScreenCover = disableRearScreenCover,
         disableDoubleTapWake = disableDoubleTapWake,
         doubleTapSleepFilterActive = doubleTapSleepFilterActive,
@@ -519,6 +527,7 @@ internal fun HomeScreen(
                         disableRearScreenCover = disableRearScreenCover,
                         onDisableRearScreenCoverChange = onDisableRearScreenCoverChange,
                         faceEnrollmentCompat = faceEnrollmentCompat,
+                        native18ProFeatures = native18ProFeatures,
                         onFaceEnrollmentCompatChange = onFaceEnrollmentCompatChange,
                         onAddWidget = { openDetail(page, HomeRoute.RearWidgetPicker) },
                         musicWidgetWhitelistPackages = musicWidgetWhitelistPackages,
@@ -535,6 +544,7 @@ internal fun HomeScreen(
                     )
                     HomeRoute.Main -> MainContent(
                         enable18ProFeatures = enable18ProFeatures,
+                        native18ProFeatures = native18ProFeatures,
                         onEnable18ProFeaturesChange = onEnable18ProFeaturesChange,
                         enabledFunctionCount = enabledFunctionCount,
                         onFunctionOpen = { openDetail(page, it) },
@@ -623,6 +633,7 @@ private val AboutBgFadeDistance = 240.dp
 private fun MainTabPage(
     onFunctionOpen: (HomeRoute) -> Unit,
     enable18ProFeatures: Boolean,
+    native18ProFeatures: Boolean,
     onEnable18ProFeaturesChange: (Boolean) -> Unit,
     tab: HomeNavigationPolicy.Tab,
     isCurrentPage: Boolean,
@@ -639,10 +650,7 @@ private fun MainTabPage(
     val surfaceColor = MiuixTheme.colorScheme.surface
     // Each retained pager page must own its capture layer and coordinates. Sharing one
     // lets off-screen pages overwrite the current page's backdrop during navigation.
-    val backdrop = rememberLayerBackdrop {
-        drawRect(surfaceColor)
-        drawContent()
-    }
+    val backdrop = rememberLayerBackdrop(backgroundColor = surfaceColor)
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -732,6 +740,7 @@ private fun MainTabPage(
                         FunctionPage(
                             onOpen = onFunctionOpen,
                             enable18ProFeatures = enable18ProFeatures,
+                            native18ProFeatures = native18ProFeatures,
                             onEnable18ProFeaturesChange = onEnable18ProFeaturesChange,
                         )
                     }
@@ -758,6 +767,7 @@ private fun MainTabPage(
 @Composable
 private fun MainContent(
     enable18ProFeatures: Boolean,
+    native18ProFeatures: Boolean,
     onEnable18ProFeaturesChange: (Boolean) -> Unit,
     enabledFunctionCount: Int,
     onFunctionOpen: (HomeRoute) -> Unit,
@@ -777,10 +787,7 @@ private fun MainContent(
     onRestartScopes: (List<String>) -> Unit,
 ) {
     val surfaceColor = MiuixTheme.colorScheme.surface
-    val bottomBarBackdrop = rememberLayerBackdrop {
-        drawRect(surfaceColor)
-        drawContent()
-    }
+    val bottomBarBackdrop = rememberLayerBackdrop(backgroundColor = surfaceColor)
     val glassBlurColors = BlurDefaults.blurColors(
         blendColors = listOf(
             BlendColorEntry(
@@ -843,6 +850,7 @@ private fun MainContent(
             MainTabPage(
                 onFunctionOpen = onFunctionOpen,
                 enable18ProFeatures = enable18ProFeatures,
+                native18ProFeatures = native18ProFeatures,
                 onEnable18ProFeaturesChange = onEnable18ProFeaturesChange,
                 tab = tab,
                 isCurrentPage = page == pagerState.currentPage,

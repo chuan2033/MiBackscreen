@@ -79,6 +79,7 @@
     <string name="battery_percent_color_hidden_hint">The battery percentage is hidden. Turn it on under "Battery percentage" above to see this color on the rear screen</string>
     <string name="home_root_permission_required">Please grant this app Root access. Some features require Root access.</string>
     <string name="home_enable_18_pro_features_title">Enable new rear-screen features for the 18 Pro series</string>
+    <string name="home_enable_18_pro_features_native_summary">This system already includes these features, so the module leaves them to the system</string>
     <string name="config_show_function_count_title">Show enabled function count</string>
     <string name="config_show_function_count_summary">Show the number of enabled functions on the Functions tab</string>
     <string name="config_backup_title">Configuration backup</string>

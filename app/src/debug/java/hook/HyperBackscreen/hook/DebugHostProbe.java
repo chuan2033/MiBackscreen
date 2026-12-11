@@ -23,6 +23,9 @@ import hook.HyperBackscreen.common.Constants;
 import hook.HyperBackscreen.common.BackgroundTasks;
 import hook.HyperBackscreen.bridge.PrefsBridge;
 import hook.HyperBackscreen.hook.appindex.PanelAppCard;
+import hook.HyperBackscreen.hook.target.SubScreenMembers;
+import hook.HyperBackscreen.hook.target.SubScreenTargets;
+import hook.HyperBackscreen.hook.target.TargetResolver;
 import hook.HyperBackscreen.panel.SwipePanelHost;
 import io.github.libxposed.api.XposedModule;
 
@@ -55,9 +58,13 @@ public final class DebugHostProbe {
                             && Constants.THEME_STORE_PACKAGE.equals(ctx.getPackageName())) {
                         BackgroundTasks.execute(() -> {
                             try {
-                                Object count = Class.forName(
-                                        "com.rearScreen.helper.RearScreenBiometricHelper", false, loader)
-                                        .getMethod("k", Context.class).invoke(null, ctx);
+                                Class<?> helper = Class.forName(
+                                        "com.rearScreen.helper.RearScreenBiometricHelper", false, loader);
+                                Method countMethod = hook.HyperBackscreen.hook.target.TargetMembers
+                                        .uniqueMethod(helper, int.class, Context.class);
+                                if (countMethod == null) throw new NoSuchMethodException("static (Context)int");
+                                countMethod.setAccessible(true);
+                                Object count = countMethod.invoke(null, ctx);
                                 Log.i(Constants.LOG_TAG, "PROBE theme face count=" + count
                                         + " manageBiometric=" + ctx.checkSelfPermission(
                                         "android.permission.MANAGE_BIOMETRIC"));
@@ -120,18 +127,17 @@ public final class DebugHostProbe {
     }
 
     private static void cards(ClassLoader loader) throws Exception {
-        Class<?> manager = loader.loadClass(Constants.SUBSCREEN_APP_LIST_MANAGER_CLASS);
-        Object instance = null;
-        for (Field f : manager.getDeclaredFields()) {
-            if (f.getType() == manager && java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
-                f.setAccessible(true); instance = f.get(null); break;
-            }
-        }
+        Class<?> manager = TargetResolver.resolveClass(loader, SubScreenTargets.APP_LIST_MANAGER);
+        Class<?> entry = TargetResolver.resolveClass(loader, SubScreenTargets.LAUNCHER_ENTRY);
+        if (manager == null || entry == null) throw new IllegalStateException("Missing launcher classes");
+        SubScreenMembers.AppList members = SubScreenMembers.appList(manager, entry);
+        if (members == null) throw new IllegalStateException("Missing launcher members");
+        Object instance = members.getInstance().get(null);
         if (instance == null) throw new IllegalStateException("Missing launcher singleton");
-        List<?> source = (List<?>) manager.getDeclaredMethod("c").invoke(instance);
+        List<?> source = (List<?>) members.getGetter().invoke(instance);
         long before = source.stream().filter(x -> PanelAppCard.isModuleEntry(loader, x)).count();
-        if (before > 1) throw new IllegalStateException("Duplicate module entry in c()");
-        manager.getDeclaredMethod("d", Consumer.class).invoke(instance, (Consumer<Object>) value -> {
+        if (before > 1) throw new IllegalStateException("Duplicate module entry in getter");
+        members.getDispatch().invoke(instance, (Consumer<Object>) value -> {
             List<?> list = (List<?>) value;
             long count = list.stream().filter(x -> PanelAppCard.isModuleEntry(loader, x)).count();
             if (count > 1) { Log.e(Constants.LOG_TAG, "PROBE FAIL dispatch module count=" + count); return; }

@@ -4,7 +4,9 @@ import hook.HyperBackscreen.BuildConfig
 import android.content.Context
 import android.os.SystemClock
 import java.io.File
+import java.lang.reflect.Field
 import java.lang.reflect.Method
+import java.lang.reflect.Modifier
 import java.util.function.Consumer
 import org.json.JSONObject
 import org.luckypray.dexkit.DexKitBridge
@@ -15,12 +17,13 @@ import org.luckypray.dexkit.query.matchers.ClassMatcher
 import org.luckypray.dexkit.query.matchers.MethodMatcher
 import org.luckypray.dexkit.query.matchers.MethodsMatcher
 import org.luckypray.dexkit.query.matchers.UsingFieldMatcher
+import org.luckypray.dexkit.result.FieldUsingType
 
 /**
  * 用 DexKit 按结构解析宿主混淆类，并把结果按宿主版本缓存下来。
  *
- * 解析顺序：内存 -> 版本缓存 -> DexKit 查询 -> 规格里的兜底类名。
- * 只有 DexKit 查询成功才会写入缓存，兜底命中不写，避免把旧版本的名字固化下来。
+ * 解析顺序：内存 -> 版本缓存 -> DexKit 查询。不按名字兜底，查不到就失败。
+ * 缓存里的名字只来自本机这一版宿主的 DexKit 查询结果。
  */
 internal object TargetResolver {
     private val memory = mutableMapOf<String, String>()
@@ -53,7 +56,7 @@ internal object TargetResolver {
     private const val SLOW_QUERY_MS = 300L
 
     /** 缓存格式版本。判据或结果语义调整时改一次，旧的负缓存与旧名字缓存自然作废。 */
-    private const val CACHE_SCHEMA = "v2"
+    private const val CACHE_SCHEMA = "v3"
 
     /**
      * 负结果标记。
@@ -67,9 +70,9 @@ internal object TargetResolver {
      * 一次定位的结果。
      *
      * 遍历结束没有命中（[Failure.NO_MATCH]）与「命中多个、无法判定」（[Failure.AMBIGUOUS]）
-     * 都算查找失败：调用方拿到失败后直接终止，不再用旧名字继续猜。
+     * 都算查找失败：调用方拿到失败后直接终止，不用任何名字去猜。
      * [Failure.NOT_READY] 与 [Failure.NO_FEATURE] 表示这次根本没法执行查找（DexKit 没加载、
-     * 规格里没有特征），属于能力缺失，允许降级到兜底名字。
+     * 规格里没有特征），同样直接失败，只是不写负缓存。
      */
     private class Lookup(
         val name: String?,
@@ -79,9 +82,6 @@ internal object TargetResolver {
         enum class Failure { NOT_READY, NO_FEATURE, NO_MATCH, AMBIGUOUS, QUERY_ERROR }
 
         val isHit: Boolean get() = name != null
-
-        val allowsFallback: Boolean
-            get() = failure == Failure.NOT_READY || failure == Failure.NO_FEATURE
 
         /** 日志与诊断快照里的失败原因；命中时为空串。 */
         val reason: String
@@ -173,19 +173,6 @@ internal object TargetResolver {
             return failClass(target, "load-failed", hit)
         }
 
-        if (lookup.allowsFallback) {
-            target.fallbackNames.firstOrNull()?.let { name ->
-                loadShapedClass(name, target, classLoader)?.let {
-                    record(target.id, name, "兜底名字")
-                    logger?.accept(
-                        "Target resolved by fallback name: ${target.id} -> $name (${lookup.reason})"
-                    )
-                    return it
-                }
-            }
-            return failClass(target, "${lookup.reason}, fallback-missing", null)
-        }
-
         rememberMissing(target.id, lookup.failure)
         return failClass(target, lookup.reason, lookup.detail)
     }
@@ -224,8 +211,8 @@ internal object TargetResolver {
     /**
      * 按结构解析宿主混淆方法，缓存与 [resolveClass] 共用同一个文件。
      *
-     * 解析顺序：内存 → 版本缓存 → DexKit 查询 →（仅 DexKit 无法执行查找时）兜底方法名。
-     * 遍历结束没有命中视为失败，调用方跳过安装，不再用兜底名字继续猜，判定见 [Lookup]。
+     * 解析顺序：内存 → 版本缓存 → DexKit 查询。
+     * 没有命中视为失败，调用方跳过安装，不用任何名字去猜，判定见 [Lookup]。
      */
     @JvmStatic
     fun resolveMethod(classLoader: ClassLoader, target: MethodTarget): Method? {
@@ -268,18 +255,6 @@ internal object TargetResolver {
                 return resolved
             }
             return failMethod(target, "load-failed", hit)
-        }
-
-        if (lookup.allowsFallback) {
-            findMethodByName(target.fallbackName, target, classLoader)?.let {
-                record(cacheKey, target.fallbackName, "兜底名字")
-                logger?.accept(
-                    "Method target resolved by fallback name: ${target.id} -> ${target.fallbackName}"
-                            + " (${lookup.reason})"
-                )
-                return it
-            }
-            return failMethod(target, "${lookup.reason}, fallback-missing", target.fallbackName)
         }
 
         rememberMissing(cacheKey, lookup.failure)
@@ -387,8 +362,7 @@ internal object TargetResolver {
                     hits.size == 1 -> Lookup(hits[0].name, null)
                     hits.size > 1 && target.pickFirstWhenAmbiguous -> {
                         val names = hits.map { it.name }
-                        val preferred = hits.firstOrNull { it.name == target.fallbackName }
-                            ?: hits.sortedBy { it.name }.first()
+                        val preferred = hits.sortedBy { it.name }.first()
                         logger?.accept(
                             "Method target alias pick: ${target.id} -> ${preferred.name} of $names"
                         )
@@ -410,6 +384,95 @@ internal object TargetResolver {
                 Lookup(null, Lookup.Failure.QUERY_ERROR, error.javaClass.simpleName)
             },
         )
+    }
+
+    /**
+     * [method] 方法体读取的、声明在本类且类型为 [type] 的实例字段；恰好一个时返回，否则 null。
+     *
+     * 用于「字段名混淆、同类型字段不止一个，但只有某个方法会读它」的场景。
+     */
+    @JvmStatic
+    fun resolveReadField(classLoader: ClassLoader, method: Method, type: Class<*>): Field? =
+        resolveUsedField(classLoader, method, type, FieldUsingType.Read)
+
+    /** [method] 方法体写入的、声明在本类且类型为 [type] 的实例字段；恰好一个时返回，否则 null。 */
+    @JvmStatic
+    fun resolveWrittenField(classLoader: ClassLoader, method: Method, type: Class<*>): Field? =
+        resolveUsedField(classLoader, method, type, FieldUsingType.Write)
+
+    private fun resolveUsedField(
+        classLoader: ClassLoader,
+        method: Method,
+        type: Class<*>,
+        usingType: FieldUsingType,
+    ): Field? {
+        val activeBridge = bridge ?: return null
+        val owner = method.declaringClass.name
+        val hits = runCatching {
+            activeBridge.getMethodData(method)?.usingFields.orEmpty()
+                .filter { it.usingType == usingType }
+                .map { it.field }
+                .filter { it.declaredClassName == owner && it.typeName == type.name }
+                .distinctBy { it.name }
+        }.getOrElse { error ->
+            logger?.accept("Field target query failed: $owner#${method.name}: ${error.javaClass.simpleName}")
+            return null
+        }
+        val field = hits.singleOrNull()?.let { data ->
+            runCatching { data.getFieldInstance(classLoader) }.getOrNull()
+        }
+        if (field == null || Modifier.isStatic(field.modifiers)) {
+            logger?.accept(
+                "Target not found: kind=field owner=$owner method=${method.name} type=${type.name}"
+                        + " using=$usingType hits=${hits.size}"
+            )
+            return null
+        }
+        field.isAccessible = true
+        record("field:$owner#${method.name}:$usingType:${type.name}", field.name, "DexKit")
+        return field
+    }
+
+    /**
+     * [owner] 里唯一用到字符串常量 [string]（整个常量精确相等）的方法；不唯一或没有返回 null。
+     * 用于类名不混淆、方法名混淆，但方法里有固定日志字符串的场景。
+     */
+    @JvmStatic
+    fun resolveMethodUsingString(classLoader: ClassLoader, owner: Class<*>, string: String): Method? {
+        val activeBridge = bridge ?: return null
+        val hits = runCatching {
+            activeBridge.findMethod(
+                FindMethod.create().matcher(
+                    MethodMatcher.create().declaredClass(owner.name).usingEqStrings(string)
+                )
+            ).filter { it.isMethod }
+        }.getOrElse { error ->
+            logger?.accept("Method target query failed: ${owner.name} \"$string\": ${error.javaClass.simpleName}")
+            return null
+        }
+        val method = hits.singleOrNull()?.let { runCatching { it.getMethodInstance(classLoader) }.getOrNull() }
+        if (method == null) {
+            logger?.accept("Target not found: kind=method owner=${owner.name} string=\"$string\" hits=${hits.size}")
+            return null
+        }
+        method.isAccessible = true
+        record("method:${owner.name}:$string", method.name, "DexKit")
+        return method
+    }
+
+    /** [method] 方法体里调用的、声明在 [owner] 的方法（不含构造方法）。 */
+    @JvmStatic
+    fun invokedMethods(classLoader: ClassLoader, method: Method, owner: Class<*>): List<Method> {
+        val activeBridge = bridge ?: return emptyList()
+        return runCatching {
+            activeBridge.getMethodData(method)?.invokes.orEmpty()
+                .filter { it.isMethod && it.declaredClassName == owner.name }
+                .mapNotNull { runCatching { it.getMethodInstance(classLoader) }.getOrNull() }
+                .distinct()
+        }.getOrElse { error ->
+            logger?.accept("Invoke query failed: ${owner.name}#${method.name}: ${error.javaClass.simpleName}")
+            emptyList()
+        }
     }
 
     @JvmStatic

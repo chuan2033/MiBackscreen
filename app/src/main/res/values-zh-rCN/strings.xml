@@ -79,6 +79,7 @@
     <string name="battery_percent_color_hidden_hint">数字电量当前未显示，在上方「数字电量」里打开后，这里的颜色才会出现在背屏上</string>
     <string name="home_root_permission_required">请授权本应用Root权限，部分功能依赖Root权限</string>
     <string name="home_enable_18_pro_features_title">开启18pro系列背屏新功能</string>
+    <string name="home_enable_18_pro_features_native_summary">当前系统已自带这些功能，无需模块开启</string>
     <string name="config_show_function_count_title">显示功能数量</string>
     <string name="config_show_function_count_summary">在底部功能标签上显示已开启的功能数量</string>
     <string name="config_backup_title">配置备份</string>

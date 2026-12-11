@@ -14,6 +14,7 @@ import hook.HyperBackscreen.R
 import hook.HyperBackscreen.bridge.DiagnosticLogStore
 import hook.HyperBackscreen.bridge.PrefsBridge
 import hook.HyperBackscreen.common.Constants
+import hook.HyperBackscreen.common.NativeRearFeatures
 import hook.HyperBackscreen.lyric.SuperLyricAvailability
 import hook.HyperBackscreen.ui.util.LauncherIconController
 import hook.HyperBackscreen.ui.util.RearDisplayCompatibility
@@ -279,6 +280,7 @@ internal object FeedbackLogExporter {
         appendLine("keep_rear_screen_on_in_game=${PrefsBridge.readKeepRearScreenOnInGameForUi(context)}")
         appendLine("enable_app_card=${PrefsBridge.readEnableAppCardForUi(context)}")
         appendLine("enable_18_pro_features=${PrefsBridge.readEnable18ProFeaturesForUi(context)}")
+        appendLine("native_18_pro_features=${NativeRearFeatures.isNative()}")
         appendLine("enable_battery_ring=${PrefsBridge.readEnableBatteryRingForUi(context)}")
         appendLine("battery_percent_position=${PrefsBridge.readBatteryPercentPositionForUi(context)}")
         appendLine("remove_app_card_limit=${PrefsBridge.readRemoveAppCardLimitForUi(context)}")
@@ -438,7 +440,7 @@ internal object FeedbackLogExporter {
             "echo '=== resource probe ==='; date '+generated_at=%Y-%m-%d %H:%M:%S %z'; echo \"current_user=\$user_id\"; " +
             "print_path() { p=\"\$1\"; if [ -e \"\$p\" ]; then ls -ldZ \"\$p\" 2>&1; stat -c 'path=%n type=%F size=%s modified=%y mode=%a owner=%U:%G' \"\$p\" 2>&1; else echo \"MISSING: \$p\"; fi; }; " +
             "echo; echo '=== parent directories ==='; " +
-            "for p in /data /data/system /data/system/theme /data/system/theme/rearScreen /data/system/theme/rearScreenWhite /data/system/theme/rights /data/system/theme_magic /data/system/theme_magic/users \"/data/system/theme_magic/users/\$user_id\" \"\$base\" \"\$base/mibackscreen_18\" \"\$base/mibackscreen_18/appcard\" \"\$base/mibackscreen_18/precust_theme\" \"\$base/mibackscreen_18/template\" \"\$base/mibackscreen_18/template/normal\" \"\$base/mibackscreen_18/template/default\" \"\$base/rearScreen\" \"\$base/rearScreenAiApp_Theme\" \"\$base/back_screen_card\" \"\$base/subscreencenter\" \"\$base/subscreencenter/config\" /product/media/rearscreen /product/media/rearscreen/appcard /system/media/rearscreen /system/media/rearscreen/appcard /product/etc/precust_theme/theme/.data/content/rearscreen /product/etc/precust_theme/theme/.data/meta/rearscreen /product/etc/precust_theme/theme/.data/preview/theme /product/etc/precust_theme/theme/.data/rights/theme ${Constants.AI_MATE_PEEKO_PREVIEW_PATH} ${Constants.AI_MATE_LUMI_PREVIEW_PATH}; do print_path \"\$p\"; done; " +
+            "for p in /data /data/system /data/system/theme /data/system/theme/rearScreen /data/system/theme/rearScreenWhite /data/system/theme/rights /data/system/theme_magic /data/system/theme_magic/users \"/data/system/theme_magic/users/\$user_id\" \"\$base\" \"\$base/mibackscreen_18\" \"\$base/mibackscreen_18/appcard\" \"\$base/mibackscreen_18/precust_theme\" \"\$base/mibackscreen_18/template\" \"\$base/mibackscreen_18/template/normal\" \"\$base/mibackscreen_18/template/default\" \"\$base/rearScreen\" \"\$base/rearScreenAiApp_Theme\" \"\$base/back_screen_card\" \"\$base/subscreencenter\" \"\$base/subscreencenter/config\" /product/media/rearscreen /product/media/rearscreen/appcard /system/media/rearscreen /system/media/rearscreen/appcard /product/etc/precust_theme/theme/.data/content/rearscreen /product/etc/precust_theme/theme/.data/meta/rearscreen /product/etc/precust_theme/theme/.data/preview/theme /product/etc/precust_theme/theme/.data/rights/theme; do print_path \"\$p\"; done; " +
             "settings --user \"\$user_id\" get secure theme_rear_widget 2>/dev/null > \"\$tmp\"; " +
             "for f in \"\$base/subscreencenter/config/widget.json\" \"\$base/rearScreen/runtime.json\"; do [ -f \"\$f\" ] && cat \"\$f\" >> \"\$tmp\"; done; " +
             "if [ -d \"\$base/rearScreen\" ]; then find \"\$base/rearScreen\" -maxdepth 2 -type f -name editConfig 2>/dev/null | sort | tail -n 80 | while IFS= read -r f; do echo \"\$f\" >> \"\$tmp\"; cat \"\$f\" >> \"\$tmp\"; done; fi; " +

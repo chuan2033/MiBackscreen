@@ -3,7 +3,6 @@ package hook.HyperBackscreen.hook.subscreen;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import hook.HyperBackscreen.common.Constants;
 import org.junit.Test;
 
 public class AppWidgetFeatureGateTest {
@@ -18,10 +17,5 @@ public class AppWidgetFeatureGateTest {
         assertFalse(AppWidgetFeatureGate.isSubscreenAppWidgetSecureKey(
                 "theme_rear_widget"));
         assertFalse(AppWidgetFeatureGate.isSubscreenAppWidgetSecureKey(null));
-    }
-
-    @Test
-    public void prefersRuntimeDexNameForDeviceConfigHook() {
-        assertTrue("o2.j".equals(Constants.SUBSCREEN_DEVICE_CONFIG_CLASS));
     }
 }

@@ -27,9 +27,6 @@ internal object ThemeClassTargets {
         id = "theme_video_depth_check",
         packages = listOf("com.personalizedEditor.interceptor"),
         strings = listOf("checkVideo: last frameRate = "),
-        fallbackNames = listOf(
-            "com.personalizedEditor.interceptor.VideoCheckForDepthInterceptor\$checkVideo\$2"
-        ),
         exactStrings = true,
         shape = { cls ->
             cls.declaredMethods.any {
@@ -48,7 +45,6 @@ internal object ThemeClassTargets {
         id = "theme_video_splitor",
         packages = listOf("com.android.thememanager.util"),
         strings = listOf("Saw input EOS."),
-        fallbackNames = listOf("com.android.thememanager.util.VideoSplitor"),
         exactStrings = true,
         shape = { cls ->
             cls.declaredMethods.count {
