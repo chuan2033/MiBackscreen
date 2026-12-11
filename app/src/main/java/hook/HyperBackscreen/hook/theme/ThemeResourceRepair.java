@@ -46,7 +46,7 @@ import hook.HyperBackscreen.hook.target.ThemeRearList;
 /**
  * 主题商店进程里背屏壁纸应用流程的资源修复：应用结果协程入口的 Hook，以及它驱动的
  * 重新应用时 position 提升、快照路径补全、rights / mtz 路径修正、theme_magic 资源引用改写与授权、
- * 背屏运行目录读权限、AI 伙伴（AiMate）快照修复。
+ * 背屏运行目录读权限。
  */
 public final class ThemeResourceRepair {
     private final ModuleMain module;

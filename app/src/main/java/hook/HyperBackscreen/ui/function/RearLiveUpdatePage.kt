@@ -28,17 +28,15 @@ import hook.HyperBackscreen.ui.components.CardBlock
 import hook.HyperBackscreen.ui.components.SectionTitle
 import hook.HyperBackscreen.ui.components.LocalUiFeedback
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
-/** 管理背屏中心的通知监听授权，并提供短时实时通知演示。 */
+/** 背屏实时通知的短时演示。 */
 @Composable
 internal fun RearLiveUpdateSettings() {
     val context = LocalContext.current
@@ -47,15 +45,9 @@ internal fun RearLiveUpdateSettings() {
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     var available by remember { mutableStateOf<Boolean?>(null) }
-    var granted by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
 
     suspend fun refresh() {
-        val state = withContext(Dispatchers.IO) {
-            RearLiveUpdateAccess.isAvailable(context) to RearLiveUpdateAccess.isGranted(context)
-        }
-        available = state.first
-        granted = state.second
+        available = withContext(Dispatchers.IO) { RearLiveUpdateSupport.isAvailable(context) }
     }
 
     LaunchedEffect(context) { refresh() }
@@ -90,38 +82,13 @@ internal fun RearLiveUpdateSettings() {
 
     SectionTitle(text = stringResource(R.string.rear_live_update_title))
     CardBlock(pressFeedbackType = PressFeedbackType.None) {
-        SwitchPreference(
-            checked = granted,
-            onCheckedChange = { requested ->
-                if (!busy) {
-                    busy = true
-                    scope.launch {
-                        val success = withContext(Dispatchers.IO) {
-                            val commandSucceeded = RearLiveUpdateAccess.setGranted(requested)
-                            delay(400)
-                            commandSucceeded && RearLiveUpdateAccess.isGranted(context) == requested
-                        }
-                        refresh()
-                        busy = false
-                        feedback?.show(
-                            resources.getString(
-                                if (success) R.string.rear_live_update_access_saved
-                                else R.string.rear_live_update_access_failed
-                            )
-                        )
-                    }
-                }
-            },
-            title = stringResource(R.string.rear_live_update_access_title),
-            summary = when (available) {
-                null -> stringResource(R.string.rear_live_update_access_checking)
-                false -> stringResource(R.string.rear_live_update_access_unavailable)
-                true -> null
-            },
-            enabled = available == true && !busy,
-        )
         BasicComponent(
             title = stringResource(R.string.rear_live_update_demo_title),
+            summary = when (available) {
+                null -> stringResource(R.string.rear_live_update_checking)
+                false -> stringResource(R.string.rear_live_update_unavailable)
+                true -> null
+            },
             bottomAction = {
                 Button(
                     onClick = {
@@ -134,7 +101,7 @@ internal fun RearLiveUpdateSettings() {
                         }
                     },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp),
-                    enabled = available == true && granted && !busy,
+                    enabled = available == true,
                     colors = ButtonDefaults.buttonColorsPrimary(),
                 ) {
                     Text(stringResource(R.string.rear_live_update_demo_send))

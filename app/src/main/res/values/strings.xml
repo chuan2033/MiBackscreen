@@ -392,11 +392,8 @@
     <string name="rear_music_summary_lyric_on">Live lyrics on</string>
     <string name="rear_music_summary_lyric_off">Live lyrics off</string>
     <string name="rear_live_update_title">Rear screen live updates</string>
-    <string name="rear_live_update_access_title">Allow rear screen notification access</string>
-    <string name="rear_live_update_access_checking">Checking rear screen support…</string>
-    <string name="rear_live_update_access_unavailable">This rear screen center version does not provide live updates</string>
-    <string name="rear_live_update_access_saved">Rear screen notification access updated</string>
-    <string name="rear_live_update_access_failed">Could not update notification access; check root authorization</string>
+    <string name="rear_live_update_checking">Checking rear screen support…</string>
+    <string name="rear_live_update_unavailable">This rear screen center version does not provide live updates</string>
     <string name="rear_live_update_demo_channel">Live update demonstration</string>
     <string name="rear_live_update_demo_title">Live update demonstration</string>
     <string name="rear_live_update_demo_text">Two-minute countdown in progress</string>

@@ -386,11 +386,8 @@
     <string name="rear_music_summary_lyric_on">实时歌词已开启</string>
     <string name="rear_music_summary_lyric_off">实时歌词未开启</string>
     <string name="rear_live_update_title">背屏实时通知</string>
-    <string name="rear_live_update_access_title">允许背屏中心读取通知</string>
-    <string name="rear_live_update_access_checking">正在检查背屏支持情况…</string>
-    <string name="rear_live_update_access_unavailable">当前背屏中心版本没有实时通知功能</string>
-    <string name="rear_live_update_access_saved">背屏通知接收权限已更新</string>
-    <string name="rear_live_update_access_failed">通知接收权限更新失败，请检查 root 授权</string>
+    <string name="rear_live_update_checking">正在检查背屏支持情况…</string>
+    <string name="rear_live_update_unavailable">当前背屏中心版本没有实时通知功能</string>
     <string name="rear_live_update_demo_channel">实时通知演示</string>
     <string name="rear_live_update_demo_title">实时通知演示</string>
     <string name="rear_live_update_demo_text">两分钟倒计时正在进行</string>
